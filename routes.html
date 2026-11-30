@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Routes — Masar</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/pages.css" />
+</head>
+<body data-page="routes">
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 id="trip-heading">Available Routes</h1>
+        <p id="trip-subtitle" class="muted"></p>
+      </div>
+      <a href="index.html" class="btn btn-secondary">New Search</a>
+    </div>
+
+    <div class="toolbar card">
+      <label class="checkbox-inline">
+        <input type="checkbox" id="filter-step-free" />
+        <span>Step-free only</span>
+      </label>
+
+      <div class="toolbar-right">
+        <label for="route-sort">Sort:</label>
+        <select id="route-sort">
+          <option value="duration">Fastest</option>
+          <option value="transfers">Fewest transfers</option>
+          <option value="stepFree">Step-free first</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="routes-list" class="stack"></div>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

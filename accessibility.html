@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step-Free Access — Masar</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/pages.css" />
+</head>
+<body data-page="accessibility">
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Step-Free & Accessibility Guide</h1>
+        <p class="muted">Check elevator availability, ramp boarding, and non-color route markers.</p>
+      </div>
+    </div>
+
+    <section class="card section">
+      <h2>Default routing preference</h2>
+      <label class="checkbox-inline">
+        <input type="checkbox" id="pref-step-free" />
+        <span>Always prefer or require step-free routes when searching</span>
+      </label>
+    </section>
+
+    <section class="section">
+      <h2>Station elevator & ramp status</h2>
+      <div id="stations-list" class="grid-2"></div>
+    </section>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

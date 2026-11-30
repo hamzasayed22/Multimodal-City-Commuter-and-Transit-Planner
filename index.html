@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masar — City Transit Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/pages.css" />
+</head>
+<body data-page="planner">
+  <div id="navbar"></div>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Plan your city trip</h1>
+      <p>Compare metro, bus, and local routes by travel time, transfers, and step-free access.</p>
+    </section>
+
+    <form id="trip-form" class="card planner-form">
+      <div class="field-group">
+        <label for="origin-input">From</label>
+        <input id="origin-input" name="origin" list="stops-list" placeholder="e.g., Central Station" required />
+      </div>
+
+      <div class="field-group">
+        <label for="destination-input">To</label>
+        <input id="destination-input" name="destination" list="stops-list" placeholder="e.g., University Campus" required />
+      </div>
+
+      <datalist id="stops-list"></datalist>
+
+      <div class="field-row">
+        <div class="field-group">
+          <label for="sort-select">Sort by</label>
+          <select id="sort-select" name="sort">
+            <option value="duration">Fastest time</option>
+            <option value="transfers">Fewest transfers</option>
+            <option value="stepFree">Step-free first</option>
+          </select>
+        </div>
+
+        <label class="checkbox-card">
+          <input type="checkbox" id="step-free-toggle" name="stepFree" />
+          <img src="assets/wheelchair.svg" alt="" class="inline-icon" />
+          <span>Step-free routes only</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Find Routes</button>
+    </form>
+
+    <section class="section">
+      <h2>Popular quick trips</h2>
+      <div id="quick-trips" class="grid-2"></div>
+    </section>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
