@@ -1,0 +1,20 @@
+CREATE DATABASE IF NOT EXISTS masar_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE masar_db;
+
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  full_name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE saved_trips (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  origin VARCHAR(120) NOT NULL,
+  destination VARCHAR(120) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY unique_user_trip (user_id, origin, destination),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);

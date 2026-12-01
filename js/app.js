@@ -1,6 +1,18 @@
-(function () {
+(async function () {
   const page = document.body.dataset.page;
-  MASAR_UI.renderNavbar(page);
+  const user = await MASAR_STORAGE.fetchCurrentUser();
+  const isAuthPage = page === "login" || page === "register";
+
+  if (!user && !isAuthPage) {
+    window.location.replace("register.html");
+    return;
+  }
+  if (user && isAuthPage) {
+    window.location.replace("index.html");
+    return;
+  }
+
+  MASAR_UI.renderNavbar(page, user);
 
   function sortRoutes(list, sortBy) {
     const copy = [...list];
@@ -11,6 +23,67 @@
       return copy.sort((a, b) => Number(b.stepFree) - Number(a.stepFree) || a.durationMin - b.durationMin);
     }
     return copy.sort((a, b) => (a.durationMin + a.delayMin) - (b.durationMin + b.delayMin));
+  }
+
+  function initAuthForms() {
+    const errorBox = document.getElementById("auth-error");
+    const showError = (msg) => {
+      errorBox.textContent = msg;
+      errorBox.style.display = "inline-flex";
+    };
+
+    async function submitAuth(endpoint, payload, fallbackError) {
+      let res;
+      try {
+        res = await fetch(`${MASAR_STORAGE.API_BASE}${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch (error) {
+        console.error(`${endpoint} request could not reach the server.`, error);
+        showError("Cannot reach the account service. Start Apache in XAMPP and open this site through localhost.");
+        return;
+      }
+
+      let data;
+      try {
+        data = await res.json();
+      } catch (error) {
+        console.error(`${endpoint} returned an invalid response.`, error);
+        showError(`The account service returned an invalid response (HTTP ${res.status}). Check the PHP and database setup.`);
+        return;
+      }
+
+      if (!res.ok) {
+        showError(data.error || fallbackError);
+        return;
+      }
+      window.location.replace("index.html");
+    }
+
+    const loginForm = document.getElementById("login-form");
+    if (loginForm) {
+      loginForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        await submitAuth("login.php", {
+          email: document.getElementById("login-email").value,
+          password: document.getElementById("login-password").value
+        }, "Login failed.");
+      });
+    }
+
+    const registerForm = document.getElementById("register-form");
+    if (registerForm) {
+      registerForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        await submitAuth("register.php", {
+          full_name: document.getElementById("reg-name").value,
+          email: document.getElementById("reg-email").value,
+          password: document.getElementById("reg-password").value
+        }, "Registration failed.");
+      });
+    }
   }
 
   function initPlanner() {
@@ -52,7 +125,7 @@
     });
   }
 
-  function initRoutes() {
+  async function initRoutes() {
     const params = new URLSearchParams(window.location.search);
     const from = params.get("from") || "";
     const to = params.get("to") || "";
@@ -70,7 +143,7 @@
       : MASAR_STORAGE.getStepFree();
     sortEl.value = params.get("sort") || MASAR_STORAGE.getSort();
 
-    function render() {
+    async function render() {
       let matches = MASAR_DATA.routes.filter((r) => {
         const matchOrigin = !from || r.origin.toLowerCase().includes(from.toLowerCase());
         const matchDest = !to || r.destination.toLowerCase().includes(to.toLowerCase());
@@ -83,7 +156,7 @@
       }
 
       const sorted = sortRoutes(matches, sortEl.value);
-      const saved = MASAR_STORAGE.getSavedTrips();
+      const saved = await MASAR_STORAGE.getSavedTrips();
       const listEl = document.getElementById("routes-list");
 
       if (!sorted.length) {
@@ -99,8 +172,8 @@
         .join("");
 
       listEl.querySelectorAll(".save-trip-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          MASAR_STORAGE.toggleSavedTrip({
+        btn.addEventListener("click", async () => {
+          await MASAR_STORAGE.toggleSavedTrip({
             origin: btn.dataset.origin,
             destination: btn.dataset.destination
           });
@@ -180,11 +253,21 @@
       .join("");
   }
 
-  function initSaved() {
+  async function initSaved() {
     const listEl = document.getElementById("saved-list");
 
-    function renderSaved() {
-      const saved = MASAR_STORAGE.getSavedTrips();
+    if (!user) {
+      listEl.innerHTML = `
+        <div class="card">
+          <p class="muted" style="margin:0 0 10px;">Log in to view and save your personal commutes.</p>
+          <a href="login.html" class="btn btn-primary btn-small">Log In</a>
+        </div>
+      `;
+      return;
+    }
+
+    async function renderSaved() {
+      const saved = await MASAR_STORAGE.getSavedTrips();
       if (!saved.length) {
         listEl.innerHTML = `
           <div class="card">
@@ -218,8 +301,8 @@
         .join("");
 
       listEl.querySelectorAll(".remove-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          MASAR_STORAGE.toggleSavedTrip({
+        btn.addEventListener("click", async () => {
+          await MASAR_STORAGE.toggleSavedTrip({
             origin: btn.dataset.origin,
             destination: btn.dataset.destination
           });
@@ -231,6 +314,7 @@
     renderSaved();
   }
 
+  if (page === "login" || page === "register") initAuthForms();
   if (page === "planner") initPlanner();
   if (page === "routes") initRoutes();
   if (page === "alerts") initAlerts();

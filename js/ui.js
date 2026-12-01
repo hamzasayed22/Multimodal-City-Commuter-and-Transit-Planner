@@ -8,33 +8,33 @@ const MASAR_UI = {
     return map[mode] || "assets/bus.svg";
   },
 
-  renderNavbar(activePage) {
+  renderNavbar(activePage, user) {
     const mount = document.getElementById("navbar");
     if (!mount) return;
 
-    const links = [
-      { id: "planner", href: "index.html", label: "Planner" },
-      { id: "routes", href: "routes.html", label: "Routes" },
-      { id: "alerts", href: "alerts.html", label: `Alerts (${MASAR_DATA.alerts.length})` },
-      { id: "accessibility", href: "accessibility.html", label: "Step-Free" },
-      { id: "saved", href: "saved.html", label: "Saved" }
-    ];
+    const navigation = user
+      ? `<a href="index.html" class="nav-link ${activePage === "planner" ? "active" : ""}">Planner</a>
+         <a href="routes.html" class="nav-link ${activePage === "routes" ? "active" : ""}">Routes</a>
+         <a href="alerts.html" class="nav-link ${activePage === "alerts" ? "active" : ""}">Alerts (${MASAR_DATA.alerts.length})</a>
+         <a href="accessibility.html" class="nav-link ${activePage === "accessibility" ? "active" : ""}">Step-Free</a>
+         <a href="saved.html" class="nav-link ${activePage === "saved" ? "active" : ""}">Saved</a>
+         <span class="nav-link" style="font-weight:700;">Hi, ${user.name.split(" ")[0]}</span>
+         <button type="button" id="logout-btn" class="btn btn-secondary btn-small">Log out</button>`
+      : "";
 
     mount.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner">
-          <a href="index.html" class="brand">MASAR</a>
-          <nav class="nav-links" aria-label="Primary navigation">
-            ${links
-              .map(
-                (l) =>
-                  `<a href="${l.href}" class="nav-link ${l.id === activePage ? "active" : ""}">${l.label}</a>`
-              )
-              .join("")}
-          </nav>
+          <a href="${user ? "index.html" : "register.html"}" class="brand">MASAR</a>
+          <nav class="nav-links" aria-label="Primary navigation">${navigation}</nav>
         </div>
       </header>
     `;
+
+    const logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn) {
+      logoutBtn.addEventListener("click", () => MASAR_STORAGE.logout());
+    }
   },
 
   renderLineBadge(mode, code, shape) {
