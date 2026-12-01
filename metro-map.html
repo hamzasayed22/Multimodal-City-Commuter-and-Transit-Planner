@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cairo Metro Map — Masar</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/pages.css" />
+</head>
+<body data-page="metro-map">
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Cairo Metro map</h1>
+        <p class="muted">Explore the schematic Metro lines and click a station to see its name and line.</p>
+      </div>
+      <div class="map-controls" role="group" aria-label="Map controls">
+        <button type="button" id="map-zoom-in" class="btn btn-secondary" aria-label="Zoom in">+</button>
+        <button type="button" id="map-zoom-out" class="btn btn-secondary" aria-label="Zoom out">−</button>
+        <button type="button" id="map-reset" class="btn btn-secondary">Reset</button>
+      </div>
+    </div>
+
+    <section class="card map-card" aria-label="Interactive Cairo Metro map">
+      <div class="metro-legend" id="metro-legend" aria-label="Metro line legend"></div>
+      <div class="map-canvas">
+        <svg id="cairo-map" viewBox="0 0 760 1200" role="img"
+             aria-label="Interactive map of Cairo Metro lines and stations"
+             preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <p id="map-status" class="muted status-message" aria-live="polite"></p>
+      <p class="map-data-note">
+        Metro stations and schematic line sequences are from an OpenStreetMap/Wikidata-derived snapshot updated
+        <span id="metro-data-date">2026-11-27</span>. The lines are schematic, not detailed track or street geometry.
+        Live service, operations, fares, schedules, and accessibility are not verified.
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap attribution</a> ·
+        <a href="https://github.com/Ibrahim-elrashidy/tareek/tree/d84b7c226d583e0fbc9ea4fa06b364d9339656b1/data/metro.json"
+           target="_blank" rel="noopener noreferrer">Metro source</a>.
+      </p>
+    </section>
+  </main>
+
+  <script src="js/data.js"></script>
+  <script src="js/cairo-metro-data.js?v=cairo-transit-2026"></script>
+  <script src="js/cairo-bus-data.js?v=cairo-transit-2018"></script>
+  <script src="js/cairo-map.js?v=metro-map-page"></script>
+  <script src="js/storage.js?v=auth-required"></script>
+  <script src="js/ui.js?v=metro-map-nav"></script>
+  <script src="js/app.js?v=dual-location-pins"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ const MASAR_UI = {
     const navigation = user
       ? `<a href="index.html" class="nav-link ${activePage === "planner" ? "active" : ""}">Planner</a>
          <a href="routes.html" class="nav-link ${activePage === "routes" ? "active" : ""}">Routes</a>
+         <a href="metro-map.html" class="nav-link ${activePage === "metro-map" ? "active" : ""}">Metro Map</a>
          <a href="alerts.html" class="nav-link ${activePage === "alerts" ? "active" : ""}">Alerts (${MASAR_DATA.alerts.length})</a>
          <a href="accessibility.html" class="nav-link ${activePage === "accessibility" ? "active" : ""}">Step-Free</a>
          <a href="saved.html" class="nav-link ${activePage === "saved" ? "active" : ""}">Saved</a>

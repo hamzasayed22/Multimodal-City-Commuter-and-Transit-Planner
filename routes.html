@@ -19,28 +19,15 @@
       <a href="index.html" class="btn btn-secondary">New Search</a>
     </div>
 
-    <div class="toolbar card">
-      <label class="checkbox-inline">
-        <input type="checkbox" id="filter-step-free" />
-        <span>Step-free only</span>
-      </label>
-
-      <div class="toolbar-right">
-        <label for="route-sort">Sort:</label>
-        <select id="route-sort">
-          <option value="duration">Fastest</option>
-          <option value="transfers">Fewest transfers</option>
-          <option value="stepFree">Step-free first</option>
-        </select>
-      </div>
-    </div>
-
     <div id="routes-list" class="stack"></div>
   </main>
 
   <script src="js/data.js"></script>
+  <script src="js/cairo-metro-data.js?v=cairo-transit-2026"></script>
+  <script src="js/cairo-bus-data.js?v=cairo-transit-2018"></script>
+  <script src="js/cairo-map.js?v=metro-map-page"></script>
   <script src="js/storage.js?v=auth-required"></script>
-  <script src="js/ui.js?v=auth-required"></script>
-  <script src="js/app.js?v=auth-required"></script>
+  <script src="js/ui.js?v=metro-map-nav"></script>
+  <script src="js/app.js?v=dual-location-pins"></script>
 </body>
 </html>

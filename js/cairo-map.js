@@ -1,0 +1,552 @@
+const MASAR_CAIRO_MAP = (() => {
+  const WIDTH = 760;
+  const HEIGHT = 1200;
+  const stations = CAIRO_METRO_DATA.stations;
+  const stationById = new Map(stations.map((station) => [station.id, station]));
+  const lineById = new Map(CAIRO_METRO_DATA.lines.map((line) => [line.id, line]));
+  const busStopById = new Map(CAIRO_BUS_DATA.stops.map((stop) => [stop.id, stop]));
+  const busRouteById = new Map(CAIRO_BUS_DATA.routes.map((route) => [route.id, route]));
+  const busRoutesByStop = new Map();
+  const BOUNDS = stations.reduce(
+    (bounds, station) => ({
+      minLat: Math.min(bounds.minLat, station.lat),
+      maxLat: Math.max(bounds.maxLat, station.lat),
+      minLon: Math.min(bounds.minLon, station.lon),
+      maxLon: Math.max(bounds.maxLon, station.lon)
+    }),
+    { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity }
+  );
+  const LAT_PADDING = (BOUNDS.maxLat - BOUNDS.minLat) * 0.04;
+  const LON_PADDING = (BOUNDS.maxLon - BOUNDS.minLon) * 0.04;
+  BOUNDS.minLat -= LAT_PADDING;
+  BOUNDS.maxLat += LAT_PADDING;
+  BOUNDS.minLon -= LON_PADDING;
+  BOUNDS.maxLon += LON_PADDING;
+
+  CAIRO_BUS_DATA.patterns.forEach((pattern) => {
+    pattern.stopIds.forEach((rawStopId) => {
+      const stopId = `BUS_${rawStopId}`;
+      if (!busRoutesByStop.has(stopId)) busRoutesByStop.set(stopId, new Set());
+      busRoutesByStop.get(stopId).add(pattern.routeId);
+    });
+  });
+
+  function project(lat, lon) {
+    return {
+      x: 34 + ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * (WIDTH - 68),
+      y: 34 + ((BOUNDS.maxLat - lat) / (BOUNDS.maxLat - BOUNDS.minLat)) * (HEIGHT - 68)
+    };
+  }
+
+  function distanceKm(a, b) {
+    const radians = (value) => (value * Math.PI) / 180;
+    const latDelta = radians(b.lat - a.lat);
+    const lonDelta = radians(b.lon - a.lon);
+    const haversine =
+      Math.sin(latDelta / 2) ** 2 +
+      Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(lonDelta / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  }
+
+  function nearestStation(lat, lon) {
+    return stations.reduce((nearest, station) => {
+      const distance = distanceKm({ lat, lon }, station);
+      return !nearest || distance < nearest.distanceKm ? { station, distanceKm: distance } : nearest;
+    }, null);
+  }
+
+  function getTransitStops(mode = "mixed") {
+    const metroStops = mode === "bus"
+      ? []
+      : stations.map((station) => ({ ...station, mode: "metro" }));
+    const busStops = mode === "metro"
+      ? []
+      : CAIRO_BUS_DATA.stops
+          .filter((stop) => !stop.id.startsWith("BRT_"))
+          .map((stop) => ({ ...stop, mode: "bus" }));
+    return [...metroStops, ...busStops];
+  }
+
+  function getTransitStopLabel(stop) {
+    if (stop.mode === "metro" || stationById.has(stop.id)) {
+      const lines = stop.lines || stationById.get(stop.id).lines;
+      return `${stop.name} — Metro ${lines.join("/")}`;
+    }
+    const routeIds = Array.from(busRoutesByStop.get(stop.id) || []).slice(0, 2);
+    const routeNames = routeIds.map((id) => busRouteById.get(id)).filter(Boolean)
+      .map((route) => route.name);
+    return `${stop.name} — Bus${routeNames.length ? ` ${routeNames.join("/")}` : ""}`;
+  }
+
+  function findTransitStop(value, mode = "mixed") {
+    const normalized = String(value || "").trim().toLocaleLowerCase();
+    if (!normalized) return null;
+    const allowedStops = getTransitStops(mode);
+    return allowedStops.find((stop) =>
+      stop.id.toLocaleLowerCase() === normalized ||
+      getTransitStopLabel(stop).toLocaleLowerCase() === normalized ||
+      stop.name.toLocaleLowerCase() === normalized ||
+      (stop.nameAr && stop.nameAr.toLocaleLowerCase() === normalized)
+    ) || null;
+  }
+
+  function getTransitStop(stopId) {
+    const metro = stationById.get(stopId);
+    if (metro) return { ...metro, mode: "metro" };
+    const bus = busStopById.get(stopId);
+    return bus ? { ...bus, mode: "bus" } : null;
+  }
+
+  function findStation(name) {
+    const normalized = String(name || "").trim().toLocaleLowerCase();
+    return stations.find((station) => station.name.toLocaleLowerCase() === normalized) || null;
+  }
+
+  function planJourney(fromId, toId, sortBy = "duration") {
+    if (!stationById.has(fromId) || !stationById.has(toId)) return null;
+    if (fromId === toId) return { stationIds: [fromId], segments: [], transfers: 0, distanceKm: 0 };
+
+    const graph = new Map();
+    CAIRO_METRO_DATA.lines.forEach((line) => {
+      for (let index = 0; index < line.stationIds.length - 1; index += 1) {
+        const from = line.stationIds[index];
+        const to = line.stationIds[index + 1];
+        if (!graph.has(from)) graph.set(from, []);
+        if (!graph.has(to)) graph.set(to, []);
+        graph.get(from).push({ stationId: to, lineId: line.id });
+        graph.get(to).push({ stationId: from, lineId: line.id });
+      }
+    });
+
+    const startKey = `${fromId}|`;
+    const costs = new Map([[startKey, { stationId: fromId, lineId: null, stops: 0, transfers: 0 }]]);
+    const previous = new Map();
+    const visited = new Set();
+    let destinationKey = null;
+    const isBetter = (candidate, existing) => {
+      const candidatePrimary = sortBy === "transfers" ? candidate.transfers : candidate.stops;
+      const existingPrimary = sortBy === "transfers" ? existing.transfers : existing.stops;
+      const candidateSecondary = sortBy === "transfers" ? candidate.stops : candidate.transfers;
+      const existingSecondary = sortBy === "transfers" ? existing.stops : existing.transfers;
+      return candidatePrimary < existingPrimary ||
+        (candidatePrimary === existingPrimary && candidateSecondary < existingSecondary);
+    };
+
+    while (true) {
+      let currentKey = null;
+      for (const [key, cost] of costs) {
+        if (!visited.has(key) && (!currentKey || isBetter(cost, costs.get(currentKey)))) currentKey = key;
+      }
+      if (!currentKey) break;
+
+      const current = costs.get(currentKey);
+      visited.add(currentKey);
+      if (current.stationId === toId) {
+        destinationKey = currentKey;
+        break;
+      }
+
+      for (const edge of graph.get(current.stationId) || []) {
+        const key = `${edge.stationId}|${edge.lineId}`;
+        const candidate = {
+          stationId: edge.stationId,
+          lineId: edge.lineId,
+          stops: current.stops + 1,
+          transfers: current.transfers + (current.lineId && current.lineId !== edge.lineId ? 1 : 0)
+        };
+        if (!costs.has(key) || isBetter(candidate, costs.get(key))) {
+          costs.set(key, candidate);
+          previous.set(key, { key: currentKey });
+        }
+      }
+    }
+    if (!destinationKey) return null;
+
+    const stationIds = [toId];
+    const edgeLines = [];
+    let currentKey = destinationKey;
+    while (currentKey !== startKey) {
+      const current = costs.get(currentKey);
+      edgeLines.unshift(current.lineId);
+      const step = previous.get(currentKey);
+      currentKey = step.key;
+      if (currentKey !== startKey) stationIds.unshift(costs.get(currentKey).stationId);
+    }
+    stationIds.unshift(fromId);
+
+    const segments = [];
+    edgeLines.forEach((lineId, index) => {
+      const last = segments[segments.length - 1];
+      if (last && last.lineId === lineId) {
+        last.toId = stationIds[index + 1];
+        last.stops += 1;
+      } else {
+        segments.push({
+          lineId,
+          fromId: stationIds[index],
+          toId: stationIds[index + 1],
+          stops: 1
+        });
+      }
+    });
+
+    let distance = 0;
+    for (let index = 0; index < stationIds.length - 1; index += 1) {
+      distance += distanceKm(stationById.get(stationIds[index]), stationById.get(stationIds[index + 1]));
+    }
+
+    return {
+      stationIds,
+      segments,
+      transfers: Math.max(0, segments.length - 1),
+      distanceKm: distance
+    };
+  }
+
+  function compareCosts(a, b, sortBy) {
+    const first = sortBy === "fastest"
+      ? a.estimatedMinutes - b.estimatedMinutes
+      : a.transfers - b.transfers;
+    if (first) return first;
+    const second = sortBy === "fastest"
+      ? a.transfers - b.transfers
+      : a.estimatedMinutes - b.estimatedMinutes;
+    if (second) return second;
+    if (a.stopCount !== b.stopCount) return a.stopCount - b.stopCount;
+    return a.walkingKm - b.walkingKm;
+  }
+
+  function addGraphEdge(graph, fromId, toId, edge) {
+    if (!graph.has(fromId)) graph.set(fromId, []);
+    graph.get(fromId).push({ ...edge, fromId, toId });
+  }
+
+  function buildTransitGraph(mode) {
+    const stops = getTransitStops(mode);
+    const stopById = new Map(stops.map((stop) => [stop.id, stop]));
+    const graph = new Map(stops.map((stop) => [stop.id, []]));
+
+    if (mode !== "bus") {
+      CAIRO_METRO_DATA.lines.forEach((line) => {
+        for (let index = 0; index < line.stationIds.length - 1; index += 1) {
+          const fromId = line.stationIds[index];
+          const toId = line.stationIds[index + 1];
+          const edge = { kind: "ride", mode: "metro", routeId: line.id };
+          addGraphEdge(graph, fromId, toId, edge);
+          addGraphEdge(graph, toId, fromId, edge);
+        }
+      });
+    }
+
+    if (mode !== "metro") {
+      CAIRO_BUS_DATA.patterns.forEach((pattern) => {
+        if (pattern.approximate) return;
+        const route = busRouteById.get(pattern.routeId);
+        if (!route) return;
+        const stopIds = pattern.stopIds.map((id) => `BUS_${id}`);
+        for (let index = 0; index < stopIds.length - 1; index += 1) {
+          const fromId = stopIds[index];
+          const toId = stopIds[index + 1];
+          if (!stopById.has(fromId) || !stopById.has(toId)) continue;
+          const edge = { kind: "ride", mode: "bus", routeId: route.id };
+          addGraphEdge(graph, fromId, toId, edge);
+          if (pattern.bidirectional) addGraphEdge(graph, toId, fromId, edge);
+        }
+      });
+    }
+
+    const latitudeStep = 0.005;
+    const longitudeStep = 0.006;
+    const cells = new Map();
+    const cellKey = (lat, lon) =>
+      `${Math.floor(lat / latitudeStep)}:${Math.floor(lon / longitudeStep)}`;
+
+    stops.forEach((stop) => {
+      const latCell = Math.floor(stop.lat / latitudeStep);
+      const lonCell = Math.floor(stop.lon / longitudeStep);
+      for (let latOffset = -1; latOffset <= 1; latOffset += 1) {
+        for (let lonOffset = -1; lonOffset <= 1; lonOffset += 1) {
+          const nearby = cells.get(`${latCell + latOffset}:${lonCell + lonOffset}`) || [];
+          nearby.forEach((otherId) => {
+            const other = stopById.get(otherId);
+            const crossMode = stop.mode !== other.mode;
+            if (!crossMode && stop.mode === "metro") return;
+            if (crossMode && mode !== "mixed") return;
+            const maxDistanceKm = crossMode ? 0.35 : stop.mode === "metro" ? 0.2 : 0.12;
+            const distanceKmValue = distanceKm(stop, other);
+            if (distanceKmValue <= maxDistanceKm) {
+              const edge = { kind: "walk", distanceKm: distanceKmValue };
+              addGraphEdge(graph, stop.id, other.id, edge);
+              addGraphEdge(graph, other.id, stop.id, edge);
+            }
+          });
+        }
+      }
+      const key = cellKey(stop.lat, stop.lon);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(stop.id);
+    });
+
+    return { graph, stopById };
+  }
+
+  function planTransitJourney(fromId, toId, mode = "mixed", sortBy = "stops") {
+    if (!["metro", "mixed", "bus"].includes(mode)) return null;
+    const { graph, stopById } = buildTransitGraph(mode);
+    if (!stopById.has(fromId) || !stopById.has(toId) || fromId === toId) return null;
+
+    const initial = {
+      nodeId: fromId,
+      routeId: "",
+      stopCount: 0,
+      transfers: 0,
+      walkingKm: 0,
+      estimatedMinutes: 0,
+      previous: null,
+      edge: null
+    };
+    const stateKey = (nodeId, routeId) => `${nodeId}|${routeId}`;
+    const costs = new Map([[stateKey(fromId, ""), initial]]);
+    const queue = [initial];
+    function push(state) {
+      queue.push(state);
+      let index = queue.length - 1;
+      while (index > 0) {
+        const parent = Math.floor((index - 1) / 2);
+        if (compareCosts(queue[parent], state, sortBy) <= 0) break;
+        queue[index] = queue[parent];
+        index = parent;
+      }
+      queue[index] = state;
+    }
+    function pop() {
+      const first = queue[0];
+      const last = queue.pop();
+      if (queue.length) {
+        let index = 0;
+        while (true) {
+          const left = index * 2 + 1;
+          const right = left + 1;
+          if (left >= queue.length) break;
+          const child = right < queue.length &&
+            compareCosts(queue[right], queue[left], sortBy) < 0 ? right : left;
+          if (compareCosts(queue[child], last, sortBy) >= 0) break;
+          queue[index] = queue[child];
+          index = child;
+        }
+        queue[index] = last;
+      }
+      return first;
+    }
+
+    let destination = null;
+    while (queue.length) {
+      const current = pop();
+      const currentKey = stateKey(current.nodeId, current.routeId);
+      if (costs.get(currentKey) !== current) continue;
+      if (current.nodeId === toId && current.stopCount > 0) {
+        destination = current;
+        break;
+      }
+
+      (graph.get(current.nodeId) || []).forEach((edge) => {
+        const isRide = edge.kind === "ride";
+        const nextRouteId = isRide ? edge.routeId : current.routeId;
+        const edgeDistanceKm = distanceKm(stopById.get(edge.fromId), stopById.get(edge.toId));
+        const edgeMinutes = edge.kind === "walk"
+          ? (edge.distanceKm / 4.5) * 60
+          : (edgeDistanceKm * 1.25 / (edge.mode === "metro" ? 30 : 15)) * 60 +
+            (edge.mode === "metro" ? 0.7 : 1);
+        const transferMinutes = isRide && current.routeId && current.routeId !== edge.routeId ? 4 : 0;
+        const candidate = {
+          nodeId: edge.toId,
+          routeId: nextRouteId,
+          stopCount: current.stopCount + (isRide ? 1 : 0),
+          transfers: current.transfers + (isRide && current.routeId && current.routeId !== edge.routeId ? 1 : 0),
+          walkingKm: current.walkingKm + (edge.kind === "walk" ? edge.distanceKm : 0),
+          estimatedMinutes: current.estimatedMinutes + edgeMinutes + transferMinutes,
+          previous: current,
+          edge
+        };
+        const key = stateKey(candidate.nodeId, candidate.routeId);
+        if (!costs.has(key) || compareCosts(candidate, costs.get(key), sortBy) < 0) {
+          costs.set(key, candidate);
+          push(candidate);
+        }
+      });
+    }
+    if (!destination) return null;
+
+    const edges = [];
+    for (let state = destination; state && state.edge; state = state.previous) {
+      edges.unshift(state.edge);
+    }
+    const legs = [];
+    let transitDistanceKm = 0;
+    edges.forEach((edge) => {
+      if (edge.kind === "walk") {
+        legs.push(edge);
+        return;
+      }
+      const previous = legs[legs.length - 1];
+      if (previous && previous.kind === "ride" &&
+          previous.routeId === edge.routeId && previous.toId === edge.fromId) {
+        previous.toId = edge.toId;
+        previous.stops += 1;
+      } else {
+        legs.push({ ...edge, stops: 1 });
+      }
+      transitDistanceKm += distanceKm(stopById.get(edge.fromId), stopById.get(edge.toId));
+    });
+
+    const stopIds = [fromId];
+    edges.forEach((edge) => {
+      if (edge.kind !== "walk" || edge.distanceKm > 0.025) stopIds.push(edge.toId);
+    });
+
+    return {
+      legs,
+      stopIds,
+      stopCount: destination.stopCount,
+      transfers: destination.transfers,
+      walkingKm: destination.walkingKm,
+      estimatedMinutes: destination.estimatedMinutes,
+      transitDistanceKm
+    };
+  }
+
+  function nearestTransitStop(lat, lon, mode = "mixed") {
+    return getTransitStops(mode).reduce((nearest, stop) => {
+      const distance = distanceKm({ lat, lon }, stop);
+      return !nearest || distance < nearest.distanceKm ? { stop, distanceKm: distance } : nearest;
+    }, null);
+  }
+
+  function mount({ onStationSelected } = {}) {
+    const svg = document.getElementById("cairo-map");
+    const legend = document.getElementById("metro-legend");
+    const mapStatus = document.getElementById("map-status");
+    if (!svg || !legend || !mapStatus) return null;
+
+    let zoom = 1;
+    let centerX = WIDTH / 2;
+    let centerY = HEIGHT / 2;
+    let drag = null;
+    let selectedStationId = null;
+
+    function render() {
+      const shapeMarkup = CAIRO_METRO_DATA.lines.map((line) => {
+        const points = line.shape.map(([lat, lon]) => {
+          const point = project(lat, lon);
+          return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+        }).join(" ");
+        return `<polyline class="metro-line-halo" points="${points}" />
+                <polyline class="metro-line" points="${points}" stroke="${line.color}" />`;
+      }).join("");
+
+      const stationMarkup = stations.map((station) => {
+        const point = project(station.lat, station.lon);
+        const classes = [
+          "map-station",
+          selectedStationId === station.id ? "is-selected" : ""
+        ].filter(Boolean).join(" ");
+        return `<g class="${classes}" data-station-id="${station.id}" role="button" tabindex="0"
+                    aria-label="${station.name}; lines ${station.lines.join(", ") || "not in route feed"}">
+                  <title>${station.name} · ${station.lines.join(", ")}</title>
+                  <circle class="station-hit" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="17" />
+                  <circle class="station-dot" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="5.5" />
+                </g>`;
+      }).join("");
+
+      svg.innerHTML = `<rect class="map-background" x="0" y="0" width="${WIDTH}" height="${HEIGHT}" />
+                       <g class="map-grid">
+                         <path d="M 0 300 H ${WIDTH} M 0 600 H ${WIDTH} M 0 900 H ${WIDTH}
+                                  M 190 0 V ${HEIGHT} M 380 0 V ${HEIGHT} M 570 0 V ${HEIGHT}" />
+                       </g>
+                       <g class="map-lines">${shapeMarkup}</g>
+                       <g class="map-stations">${stationMarkup}</g>`;
+
+      legend.innerHTML = CAIRO_METRO_DATA.lines.map((line) =>
+        `<span class="metro-legend-item"><i style="--line-color:${line.color}"></i>
+          <strong>${line.id}</strong> ${line.name}</span>`
+      ).join("");
+
+      mapStatus.textContent = `${stations.length} Cairo Metro stations · Click a station to highlight it.`;
+      updateView();
+    }
+
+    function updateView() {
+      const width = WIDTH / zoom;
+      const height = HEIGHT / zoom;
+      const x = Math.max(0, Math.min(WIDTH - width, centerX - width / 2));
+      const y = Math.max(0, Math.min(HEIGHT - height, centerY - height / 2));
+      svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+    }
+
+    function chooseStation(station) {
+      if (!station) return;
+      if (onStationSelected && onStationSelected(station) === false) return;
+      selectedStationId = station.id;
+      render();
+      mapStatus.textContent = `${station.name} · Metro ${station.lines.join(", ")}`;
+    }
+
+    svg.addEventListener("click", (event) => {
+      const marker = event.target.closest("[data-station-id]");
+      if (marker) chooseStation(stationById.get(marker.dataset.stationId));
+    });
+    svg.addEventListener("keydown", (event) => {
+      const marker = event.target.closest("[data-station-id]");
+      if (marker && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        chooseStation(stationById.get(marker.dataset.stationId));
+      }
+    });
+    svg.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("[data-station-id]")) return;
+      drag = { x: event.clientX, y: event.clientY, centerX, centerY };
+      svg.setPointerCapture(event.pointerId);
+    });
+    svg.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      const rect = svg.getBoundingClientRect();
+      centerX = drag.centerX - ((event.clientX - drag.x) / rect.width) * (WIDTH / zoom);
+      centerY = drag.centerY - ((event.clientY - drag.y) / rect.height) * (HEIGHT / zoom);
+      updateView();
+    });
+    svg.addEventListener("pointerup", () => { drag = null; });
+    svg.addEventListener("pointercancel", () => { drag = null; });
+
+    document.getElementById("map-zoom-in").addEventListener("click", () => {
+      zoom = Math.min(6, zoom * 1.4);
+      updateView();
+    });
+    document.getElementById("map-zoom-out").addEventListener("click", () => {
+      zoom = Math.max(1, zoom / 1.4);
+      updateView();
+    });
+    document.getElementById("map-reset").addEventListener("click", () => {
+      zoom = 1;
+      centerX = WIDTH / 2;
+      centerY = HEIGHT / 2;
+      updateView();
+    });
+    render();
+    return { selectStation: chooseStation };
+  }
+
+  return {
+    mount,
+    findStation,
+    nearestStation,
+    planJourney,
+    getTransitStops,
+    getTransitStop,
+    getTransitStopLabel,
+    findTransitStop,
+    planTransitJourney,
+    nearestTransitStop,
+    stationById,
+    lineById
+  };
+})();
