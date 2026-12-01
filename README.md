@@ -12,7 +12,6 @@ The Routes page is `routes.html`; calculated journey options open in `journey.ht
 ## Cairo transit planner data
 
 The planner bundles Metro station coordinates and schematic line sequences from an [OpenStreetMap/Wikidata-derived snapshot](https://github.com/Ibrahim-elrashidy/tareek/tree/d84b7c226d583e0fbc9ea4fa06b364d9339656b1/data/metro.json), updated 2026-11-27. OSM-derived data is subject to the [ODbL](https://www.openstreetmap.org/copyright); Wikidata coordinates are CC0. The sequence and geometry are approximate and are not a detailed track or street map.
-
 Bus routes and stops come from Transport for Cairo's [Digital Cairo GTFS](https://github.com/transportforcairo/Transit---GCR-Digital-Cairo-2017-/tree/bbb9ef5f5c3aa7fefeaaf40b08668bbb3bfd6903/GTFS/20180906_GTFSfullworking_Bus_Metro), with service dates 2018-08-01 through 2018-09-15. It is licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The feed includes formal buses, minibuses, and paratransit; its routes and schedules may no longer operate and must not be treated as current. It does not provide current fares or live arrivals. The uncertain BRT corridor is excluded from route calculations.
 
 Required data attribution: “This data was created by Transport for Cairo (TfC) with DigitalMatatus and Takween for Integrated Community Development, under the Digital Cairo Project supported by ExpoLive 2020.” The bundled bus feed has been filtered and transformed for the planner. This project is non-commercial.
