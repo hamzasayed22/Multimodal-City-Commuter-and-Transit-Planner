@@ -1,5 +1,6 @@
 const MASAR_PLACE_MAP = (() => {
   const CAIRO_CENTER = [30.0444, 31.2357];
+  const PRECISE_ACCURACY_METERS = 1000;
 
   function mount({ onOriginSelected } = {}) {
     const mapElement = document.getElementById("place-map");
@@ -85,6 +86,7 @@ const MASAR_PLACE_MAP = (() => {
     searchControl.addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      className: "gps-dark-tiles",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     map.on("click", (event) => {
@@ -106,18 +108,52 @@ const MASAR_PLACE_MAP = (() => {
       button.textContent = "◎ Use my location";
       L.DomEvent.disableClickPropagation(container);
       L.DomEvent.on(button, "click", () => {
+        if (!window.isSecureContext) {
+          status.textContent = "Device location requires HTTPS or localhost. Open this site through localhost or a secure connection.";
+          return;
+        }
         if (!navigator.geolocation) {
-          status.textContent = "This browser does not support device location.";
+          status.textContent = "Device location is unavailable in this browser. Check browser support and location permissions.";
           return;
         }
 
         button.disabled = true;
         status.textContent = "Waiting for location permission…";
-        navigator.geolocation.getCurrentPosition((position) => {
+        let watchId = null;
+        let timeoutId = null;
+        let bestAccuracy = Infinity;
+
+        function stopWatching() {
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+          timeoutId = null;
+          button.disabled = false;
+        }
+
+        function showLocationError(error) {
+          stopWatching();
+          if (error.code === 1) {
+            status.textContent = "Location permission was denied. Allow location access for this site in your browser settings, then try again.";
+          } else if (error.code === 3) {
+            status.textContent = origin
+              ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
+              : "Getting your location timed out. Check device location services and try again.";
+          } else {
+            status.textContent = origin
+              ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
+              : "Your location is unavailable. Check device location services and browser permissions, then try again.";
+          }
+        }
+
+        function updateLocation(position) {
+          const accuracy = position.coords.accuracy;
+          if (!Number.isFinite(accuracy) || accuracy >= bestAccuracy) return;
+          bestAccuracy = accuracy;
           origin = {
             lat: position.coords.latitude,
             lon: position.coords.longitude,
-            accuracy: position.coords.accuracy
+            accuracy
           };
           if (originMarker) map.removeLayer(originMarker);
           if (accuracyCircle) map.removeLayer(accuracyCircle);
@@ -138,16 +174,36 @@ const MASAR_PLACE_MAP = (() => {
             weight: 1
           }).addTo(map);
           fitPins();
-          status.textContent =
-            `Your current location is pinned on the map (GPS accuracy ±${Math.round(origin.accuracy)} m).`;
           if (onOriginSelected) onOriginSelected(origin);
-          button.disabled = false;
-        }, (error) => {
-          status.textContent = error.code === error.PERMISSION_DENIED
-            ? "Location permission was denied. Allow location access and try again."
-            : "Could not read your location. Check device location settings and try again.";
-          button.disabled = false;
-        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+
+          if (accuracy <= PRECISE_ACCURACY_METERS) {
+            stopWatching();
+            status.textContent =
+              `Your current location is pinned (GPS accuracy ±${Math.round(accuracy)} m).`;
+          } else {
+            status.textContent =
+              `Location estimate is too approximate (±${Math.round(accuracy)} m). Waiting for a more precise fix…`;
+          }
+        }
+
+        try {
+          watchId = navigator.geolocation.watchPosition(updateLocation, showLocationError, {
+            enableHighAccuracy: true,
+            timeout: 30000,
+            maximumAge: 0
+          });
+          timeoutId = window.setTimeout(() => {
+            const accuracy = origin && Math.round(origin.accuracy);
+            stopWatching();
+            status.textContent = accuracy
+              ? `Location is still approximate (±${accuracy} m). Enable precise location on your device and try again.`
+              : "Getting your location timed out. Check device location services and try again.";
+          }, 20000);
+        } catch (error) {
+          stopWatching();
+          console.error("Could not start device location tracking.", error);
+          status.textContent = "Could not start device location. Check browser permissions and device location settings.";
+        }
       });
       return container;
     };

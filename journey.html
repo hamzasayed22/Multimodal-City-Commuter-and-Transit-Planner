@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Journey Options — Masar</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/pages.css?v=journey-mode-icons" />
+</head>
+<body data-page="journey">
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 id="trip-heading">Available Routes</h1>
+        <p id="trip-subtitle" class="muted"></p>
+      </div>
+      <a href="routes.html" class="btn btn-secondary">New Search</a>
+    </div>
+
+    <div id="routes-list" class="stack"></div>
+  </main>
+
+  <script src="js/cairo-metro-data.js?v=cairo-transit-2026"></script>
+  <script src="js/cairo-bus-data.js?v=cairo-transit-2018"></script>
+  <script src="js/cairo-map.js?v=metro-map-page"></script>
+  <script src="js/storage.js?v=auth-required"></script>
+  <script src="js/ui.js?v=metro-map-nav"></script>
+  <script src="js/app.js?v=gps-precision-guard-and-route-icons"></script>
+</body>
+</html>

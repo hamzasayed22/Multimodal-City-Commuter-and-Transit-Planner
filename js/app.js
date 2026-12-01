@@ -8,7 +8,7 @@
     return;
   }
   if (user && isAuthPage) {
-    window.location.replace("index.html");
+    window.location.replace("routes.html");
     return;
   }
 
@@ -48,7 +48,7 @@
         showError(data.error || fallbackError);
         return;
       }
-      window.location.replace("index.html");
+      window.location.replace("routes.html");
     }
 
     const loginForm = document.getElementById("login-form");
@@ -83,16 +83,13 @@
     const placePicker = MASAR_PLACE_MAP.mount({
       onOriginSelected(origin) {
         document.getElementById("origin-status").textContent =
-          `Starting point pinned at your actual location (GPS accuracy ±${Math.round(origin.accuracy)} m).`;
+          `Starting point estimate (reported accuracy ±${Math.round(origin.accuracy)} m).`;
       }
     });
     map.getTransitStops("mixed").forEach((stop) => {
       const option = document.createElement("option");
       option.value = map.getTransitStopLabel(stop);
       datalist.appendChild(option);
-    });
-    document.getElementById("search-place-btn").addEventListener("click", async () => {
-      if (placePicker) await placePicker.searchPlace();
     });
     destinationInput.addEventListener("change", () => {
       if (placePicker.getDestination()) return;
@@ -106,31 +103,6 @@
       }
     });
 
-    const quickEl = document.getElementById("quick-trips");
-    const quickTrips = [
-      { from: "Helwan", to: "New El-Marg" },
-      { from: "El-Mounib", to: "Shubra El-Kheima" },
-      { from: "Cairo University", to: "Al-Ahram" },
-      { from: "Maadi", to: "Opera" }
-    ];
-    quickEl.innerHTML = quickTrips
-      .map(
-        (trip) => {
-          const from = map.findStation(trip.from);
-          const to = map.findStation(trip.to);
-          if (!from || !to) return "";
-          const pairs = transitPairsForPoints(map, from, to);
-          return `
-        <a class="card" style="text-decoration:none;color:inherit;"
-           href="${transitRouteUrl(pairs)}">
-          <strong>${trip.from}</strong> → <strong>${trip.to}</strong>
-          <div class="muted" style="font-size:0.88rem;margin-top:4px;">Compare transit options</div>
-        </a>
-      `;
-        }
-      )
-      .join("");
-
     document.getElementById("trip-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const origin = placePicker && placePicker.getOrigin();
@@ -140,6 +112,11 @@
       if (!origin) {
         document.getElementById("origin-status").textContent =
           "Set your starting point with the location button inside the map.";
+        return;
+      }
+      if (origin.accuracy > 1000) {
+        document.getElementById("origin-status").textContent =
+          `GPS accuracy is too low (±${Math.round(origin.accuracy)} m) to calculate a reliable route. Enable precise device location and try again.`;
         return;
       }
       if (!destination) {
@@ -180,7 +157,7 @@
       params.set(`from${mode}WalkKm`, pair.originWalkKm.toFixed(3));
       params.set(`to${mode}WalkKm`, pair.destinationWalkKm.toFixed(3));
     });
-    return `routes.html?${params.toString()}`;
+    return `journey.html?${params.toString()}`;
   }
 
   function escapeHtml(value) {
@@ -214,7 +191,7 @@
       listEl.innerHTML = `
         <div class="card">
           <p>Choose two Cairo Metro stations covered by the offline snapshot to see a route.</p>
-          <a href="index.html" class="btn btn-primary btn-small">Open Metro planner</a>
+          <a href="routes.html" class="btn btn-primary btn-small">Open Routes</a>
         </div>`;
       return;
     }
@@ -242,7 +219,7 @@
           <ol class="legs-list">${stationNames.map((name) => `<li>${escapeHtml(name)}</li>`).join("")}</ol>
         </details>
         <p class="map-data-note">Metro topology snapshot updated ${CAIRO_METRO_DATA.updatedAt}; geometry is schematic. Current operations, schedules, fares, and accessibility are not verified.</p>
-        <a href="index.html" class="btn btn-secondary btn-small">Back to map</a>
+        <a href="routes.html" class="btn btn-secondary btn-small">Back to Routes</a>
       </article>
     `;
   }
@@ -273,8 +250,8 @@
     if (!candidates.length) {
       listEl.innerHTML = `
         <div class="card">
-          <p>No matching transit stops were found for this trip. Return to the planner and choose your destination again.</p>
-          <a href="index.html" class="btn btn-primary btn-small">Open transit planner</a>
+          <p>No matching transit stops were found for this trip. Return to Routes and choose your destination again.</p>
+          <a href="routes.html" class="btn btn-primary btn-small">Open Routes</a>
         </div>`;
       return;
     }
@@ -312,7 +289,7 @@
       listEl.innerHTML = `
         <div class="card">
           <p>No public-transport route was found in the bundled network between the nearest stops. This does not confirm current service. Try a nearby place or transit stop.</p>
-          <a href="index.html" class="btn btn-primary btn-small">Open transit planner</a>
+          <a href="routes.html" class="btn btn-primary btn-small">Open Routes</a>
         </div>`;
       return;
     }
@@ -328,6 +305,9 @@
       const modeLabel = rideModes.has("metro") && rideModes.has("bus")
         ? "Metro + buses"
         : rideModes.has("metro") ? "Metro only" : "Bus only";
+      const modeIcons = [...rideModes].map((mode) =>
+        `<img class="route-mode-icon" src="assets/${mode === "metro" ? "metro.svg" : "bus.svg"}" alt="${mode === "metro" ? "Metro train" : "Bus"}" />`
+      ).join("");
       const legs = option.journey.legs.map((leg) => {
         const start = MASAR_CAIRO_MAP.getTransitStop(leg.fromId);
         const end = MASAR_CAIRO_MAP.getTransitStop(leg.toId);
@@ -368,7 +348,7 @@
           <div class="route-top">
             <div>
               <h2>${heading}</h2>
-              <p><strong>${modeLabel}</strong> · Your current location → destination</p>
+              <p class="route-mode-label"><span class="route-mode-icons">${modeIcons}</span><strong>${modeLabel}</strong> · Your current location → destination</p>
             </div>
             <div class="route-duration">≈ ${Math.round(estimatedMinutes)} min</div>
           </div>
@@ -398,7 +378,7 @@
     ].join("");
   }
 
-  function initRoutes() {
+  function initJourney() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("network") === "cairo-transit") {
       renderCairoTransitJourney(params);
@@ -414,7 +394,7 @@
     document.getElementById("routes-list").innerHTML = `
       <div class="card">
         <p>Choose your destination and travel mode to see available routes.</p>
-        <a href="index.html" class="btn btn-primary btn-small">Open transit planner</a>
+        <a href="routes.html" class="btn btn-primary btn-small">Open Routes</a>
       </div>`;
   }
 
@@ -422,72 +402,6 @@
     const date = document.getElementById("metro-data-date");
     if (date) date.textContent = CAIRO_METRO_DATA.updatedAt;
     MASAR_CAIRO_MAP.mount();
-  }
-
-  function initAlerts() {
-    let activeMode = "all";
-    const listEl = document.getElementById("alerts-list");
-
-    function renderAlerts() {
-      const items =
-        activeMode === "all"
-          ? MASAR_DATA.alerts
-          : MASAR_DATA.alerts.filter((a) => a.mode === activeMode);
-
-      listEl.innerHTML = items
-        .map(
-          (a) => `
-          <article class="card">
-            <div class="route-top">
-              <div>${MASAR_UI.renderLineBadge(a.mode, a.code, a.shape)}</div>
-              <span class="pill pill-warn">Active notice</span>
-            </div>
-            <h3 style="margin:10px 0 4px;">${a.title}</h3>
-            <p class="muted" style="margin:0;">${a.detail}</p>
-          </article>
-        `
-        )
-        .join("");
-    }
-
-    document.querySelectorAll("#alert-filters .chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        document.querySelectorAll("#alert-filters .chip").forEach((c) => c.classList.remove("active"));
-        chip.classList.add("active");
-        activeMode = chip.dataset.mode;
-        renderAlerts();
-      });
-    });
-
-    renderAlerts();
-  }
-
-  function initAccessibility() {
-    const prefToggle = document.getElementById("pref-step-free");
-    prefToggle.checked = MASAR_STORAGE.getStepFree();
-    prefToggle.addEventListener("change", () => {
-      MASAR_STORAGE.setStepFree(prefToggle.checked);
-    });
-
-    const stationsEl = document.getElementById("stations-list");
-    stationsEl.innerHTML = MASAR_DATA.stations
-      .map(
-        (st) => `
-        <article class="card">
-          <strong>${st.name}</strong>
-          <div class="route-meta">
-            <span class="pill ${st.elevatorOk ? "pill-ok" : "pill-warn"}">
-              Elevator: ${st.elevatorOk ? "Working" : "Out of service"}
-            </span>
-            <span class="pill ${st.rampOk ? "pill-ok" : "pill-warn"}">
-              Ramp: ${st.rampOk ? "Available" : "Limited"}
-            </span>
-          </div>
-          <p class="muted" style="margin:0;font-size:0.9rem;">${st.note}</p>
-        </article>
-      `
-      )
-      .join("");
   }
 
   async function initSaved() {
@@ -509,7 +423,7 @@
         listEl.innerHTML = `
           <div class="card">
             <p class="muted" style="margin:0 0 10px;">No saved trips yet.</p>
-            <a href="index.html" class="btn btn-primary btn-small">Plan a trip</a>
+            <a href="routes.html" class="btn btn-primary btn-small">Plan a trip</a>
           </div>
         `;
         return;
@@ -524,7 +438,7 @@
             </div>
             <div style="display:flex;gap:8px;">
               <a class="btn btn-primary btn-small"
-                 href="routes.html?from=${encodeURIComponent(t.origin)}&to=${encodeURIComponent(t.destination)}">
+                 href="journey.html?from=${encodeURIComponent(t.origin)}&to=${encodeURIComponent(t.destination)}">
                 View routes
               </a>
               <button type="button" class="btn btn-secondary btn-small remove-btn"
@@ -552,10 +466,8 @@
   }
 
   if (page === "login" || page === "register") initAuthForms();
-  if (page === "planner") initPlanner();
+  if (page === "routes") initPlanner();
   if (page === "metro-map") initMetroMap();
-  if (page === "routes") initRoutes();
-  if (page === "alerts") initAlerts();
-  if (page === "accessibility") initAccessibility();
+  if (page === "journey") initJourney();
   if (page === "saved") initSaved();
 })();

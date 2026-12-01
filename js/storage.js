@@ -1,19 +1,10 @@
 const MASAR_STORAGE = {
   API_BASE: "user_api/",
   KEYS: {
-    STEP_FREE: "masar_step_free",
     SORT: "masar_sort"
   },
 
   currentUser: null,
-
-  getStepFree() {
-    return localStorage.getItem(this.KEYS.STEP_FREE) === "true";
-  },
-
-  setStepFree(value) {
-    localStorage.setItem(this.KEYS.STEP_FREE, String(Boolean(value)));
-  },
 
   getSort() {
     return localStorage.getItem(this.KEYS.SORT) || "duration";
