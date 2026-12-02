@@ -4,7 +4,8 @@ import json
 import math
 import re
 import urllib.request
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,14 +14,10 @@ METRO_SOURCE_URL = (
     "https://raw.githubusercontent.com/Ibrahim-elrashidy/tareek/"
     "d84b7c226d583e0fbc9ea4fa06b364d9339656b1/data/metro.json"
 )
-BUS_SOURCE_ROOT = (
-    "https://raw.githubusercontent.com/transportforcairo/"
-    "Transit---GCR-Digital-Cairo-2017-/"
-    "bbb9ef5f5c3aa7fefeaaf40b08668bbb3bfd6903/"
-    "GTFS/20180906_GTFSfullworking_Bus_Metro/"
-)
+BUS_DOWNLOAD_URL = "https://data.transportforcairo.com/documents/88/download"
+BUS_SOURCE_URL = "https://data.transportforcairo.com/catalogue/#/document/88"
 METRO_SOURCE_COMMIT = "d84b7c226d583e0fbc9ea4fa06b364d9339656b1"
-BUS_SOURCE_COMMIT = "bbb9ef5f5c3aa7fefeaaf40b08668bbb3bfd6903"
+BUS_DATASET_PUBLISHED_DATE = "2025-09-09"
 
 ENGLISH_NAMES = {
     "إسكندرية الزراعي": "Alexandria Agricultural Road",
@@ -73,15 +70,57 @@ OLD_STATIONS_PATH = JS_DIR / "cairo-metro-data.js"
 
 
 def fetch_text(url):
+    return fetch_bytes(url).decode("utf-8-sig")
+
+
+def fetch_bytes(url):
     request = urllib.request.Request(
         url, headers={"User-Agent": "MasarTransitPlanner/1.0"}
     )
     with urllib.request.urlopen(request, timeout=90) as response:
-        return response.read().decode("utf-8-sig")
+        return response.read()
 
 
 def parse_csv(text):
     return list(csv.DictReader(io.StringIO(text)))
+
+
+def read_gtfs_tables():
+    bundle = zipfile.ZipFile(io.BytesIO(fetch_bytes(BUS_DOWNLOAD_URL)))
+    nested_archives = [
+        name for name in bundle.namelist()
+        if PurePosixPath(name).suffix.lower() == ".zip"
+    ]
+    if len(nested_archives) > 1:
+        raise ValueError("The TfC download contains more than one GTFS archive.")
+    if nested_archives:
+        feed = zipfile.ZipFile(io.BytesIO(bundle.read(nested_archives[0])))
+        bundle.close()
+    else:
+        feed = bundle
+
+    filenames = (
+        "agency.txt",
+        "feed_info.txt",
+        "routes.txt",
+        "stops.txt",
+        "trips.txt",
+        "stop_times.txt",
+    )
+    members = {
+        PurePosixPath(name).name.lower(): name
+        for name in feed.namelist()
+        if not name.endswith("/")
+    }
+    tables = {}
+    with feed:
+        for filename in filenames:
+            member = members.get(filename)
+            if not member:
+                raise ValueError(f"The TfC GTFS archive is missing {filename}.")
+            text = feed.read(member).decode("utf-8-sig")
+            tables[filename] = parse_csv(text)
+    return tables
 
 
 def read_previous_stations():
@@ -185,18 +224,8 @@ def build_metro(source, previous_stations):
     }
 
 
-def build_bus_data(metro_source):
-    filenames = (
-        "agency.txt",
-        "feed_info.txt",
-        "routes.txt",
-        "stops.txt",
-        "trips.txt",
-        "stop_times.txt",
-    )
-    tables = {
-        name: parse_csv(fetch_text(BUS_SOURCE_ROOT + name)) for name in filenames
-    }
+def build_bus_data():
+    tables = read_gtfs_tables()
     agencies = {
         row["agency_id"]: row.get("agency_name", row["agency_id"])
         for row in tables["agency.txt"]
@@ -264,58 +293,21 @@ def build_bus_data(metro_source):
             }
         )
 
-    brt_line = next(
-        (line for line in metro_source["lines"] if str(line["ref"]) == "0"), None
-    )
-    if brt_line:
-        brt_stops = []
-        for index, stop in enumerate(brt_line["stations"]):
-            stop_id = f"BRT_{index + 1:02d}"
-            brt_stops.append(stop_id)
-            stop_records[stop_id] = {
-                "id": stop_id,
-                "name": ENGLISH_NAMES.get(stop["name"], stop["name"]),
-                "nameAr": stop["name"],
-                "lat": float(stop["lat"]),
-                "lon": float(stop["lon"]),
-            }
-        route_records.append(
-            {
-                "id": "BRT_RING",
-                "name": "BRT",
-                "longName": "Cairo Ring Road BRT corridor (approximate)",
-                "agencyId": "BRT",
-                "agency": "Egyptian BRT",
-                "color": "116d8b",
-            }
-        )
-        patterns[("BRT_RING", tuple(brt_stops))] = {
-            "routeId": "BRT_RING",
-            "stopIds": brt_stops,
-            "bidirectional": True,
-            "approximate": True,
-        }
-
     feed_info = tables["feed_info.txt"][0]
     return {
         "feedStartDate": feed_info.get("feed_start_date", ""),
         "feedEndDate": feed_info.get("feed_end_date", ""),
         "source": (
-            "Transport for Cairo, Digital Cairo: formal and paratransit "
-            "GTFS plus Cairo Metro; bus service data dated 2018"
+            "Transport for Cairo [Cairo] GTFS for Public Road-Transport; "
+            "fieldwork from 2019 to 2023"
         ),
-        "sourceUrl": (
-            "https://github.com/transportforcairo/"
-            "Transit---GCR-Digital-Cairo-2017-/tree/"
-            f"{BUS_SOURCE_COMMIT}/GTFS/20180906_GTFSfullworking_Bus_Metro"
-        ),
-        "license": "CC BY-NC 4.0",
-        "licenseUrl": "https://creativecommons.org/licenses/by-nc/4.0/",
-        "attribution": (
-            "This data was created by Transport for Cairo (TfC) with "
-            "DigitalMatatus and Takween for Integrated Community Development, "
-            "under the Digital Cairo Project supported by ExpoLive 2020."
-        ),
+        "sourceUrl": BUS_SOURCE_URL,
+        "downloadUrl": BUS_DOWNLOAD_URL,
+        "publishedAt": BUS_DATASET_PUBLISHED_DATE,
+        "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": "Transport for Cairo (TfC)",
+        "feedVersion": feed_info.get("feed_version", ""),
         "routeCount": len(route_records),
         "stops": list(stop_records.values()),
         "routes": route_records,
@@ -335,7 +327,7 @@ def write_js(path, variable_name, data):
 def main():
     metro_source = json.loads(fetch_text(METRO_SOURCE_URL))
     metro = build_metro(metro_source, read_previous_stations())
-    buses = build_bus_data(metro_source)
+    buses = build_bus_data()
     write_js(JS_DIR / "cairo-metro-data.js", "CAIRO_METRO_DATA", metro)
     write_js(JS_DIR / "cairo-bus-data.js", "CAIRO_BUS_DATA", buses)
     print(

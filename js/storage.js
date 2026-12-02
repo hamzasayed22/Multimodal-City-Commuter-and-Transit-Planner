@@ -30,7 +30,7 @@ const MASAR_STORAGE = {
   async getSavedTrips() {
     if (!this.currentUser) return [];
     const res = await fetch(`${this.API_BASE}trips.php`);
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Saved trips API returned ${res.status}.`);
     const data = await res.json();
     return data.trips || [];
   },
@@ -46,6 +46,7 @@ const MASAR_STORAGE = {
       body: JSON.stringify(trip)
     });
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Saved trips API returned ${res.status}.`);
     return Boolean(data.saved);
   },
 

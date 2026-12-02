@@ -166,7 +166,10 @@
 }
 
 .location-input .btn {
-  white-space: nowrap;/* Planner and page headings */
+  white-space: nowrap;
+}
+
+/* Planner and page headings */
 .hero { max-width: 760px; margin: 8px 0 27px; }
 .hero::before {
   content: "YOUR CITY. YOUR ROUTE. YOUR TIME.";
@@ -183,6 +186,37 @@
 .planner-form { margin-top: 0; display: flex; flex-direction: column; gap: 18px; }
 .planner-form .field-group { min-width: 0; }
 .planner-form .btn-primary { align-self: flex-start; min-width: 170px; }
+.metro-route-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.metro-route-form .btn { justify-self: start; }
+.metro-route-form .status-message { grid-column: 1 / -1; margin: 0; }
+.route-guidance { margin: 14px 0 0; }
+.metro-route-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  font-size: .86rem;
+}
+.metro-route-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.route-station-key, .transfer-station-key {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.route-station-key { background: #167c91; }
+.transfer-station-key { background: #111; }
+.map-station.is-route .station-dot { fill: #167c91; stroke: #fff; stroke-width: 4; }
+.map-station.is-route-start .station-dot,
+.map-station.is-route-end .station-dot { stroke: #17212b; stroke-width: 5; }
+.metro-transfer-instruction { color: #f0a52b; font-weight: 700; }
 .field-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(230px, .9fr);
@@ -281,8 +315,6 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   .planner-form .btn-primary { width: 100%; }
   .toolbar-right { width: 100%; justify-content: space-between; }
   .route-actions .btn { flex: 1; }
-}
-
 }
 
 .place-map {
@@ -472,6 +504,12 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   margin: 0;
 }
 
+.route-insight {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .map-controls,
 .metro-legend {
   display: flex;
@@ -605,6 +643,8 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 }
 
 @media (max-width: 560px) {
+  .metro-route-form { grid-template-columns: 1fr; }
+  .metro-route-form .status-message { grid-column: auto; }
   .location-input {
     grid-template-columns: 1fr;
   }
@@ -623,4 +663,82 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
     height: 68vh;
     min-height: 380px;
   }
+}
+/* Compact route controls and a larger, readable Metro panel. */
+.route-time-save { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.route-time-save .route-duration { white-space: nowrap; }
+.route-time-save .save-trip-status { flex-basis: 100%; text-align: right; }
+#cairo-map { height: min(88vh, 960px); min-height: 680px; }
+.station-label { font-size: 11px; font-weight: 700; fill: #17212b; paint-order: stroke; stroke: #f5f4ef; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.station-label.label-right { text-anchor: start; }
+.station-label.label-left { text-anchor: end; }
+#metro-route-summary { margin-top: 14px; padding: 14px 18px 14px 34px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+#metro-route-summary[hidden] { display: none; }
+.route-place-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.route-place-fields .destination-map-search { width: auto; min-width: 0; }
+.route-place-fields .location-input { grid-template-columns: minmax(0, 1fr) auto; }
+#origin-search-control .location-input { grid-template-columns: minmax(0, 1fr) auto auto; }
+.location-pin-button {
+  display: inline-flex;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.location-pin-button svg { width: 19px; height: 19px; }
+.location-pin-button path,
+.location-pin-button circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.location-pin-button circle { fill: currentColor; }
+.map-canvas { position: relative; }
+.map-controls-overlay {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 14px;
+  padding: 7px;
+  border: 1px solid rgba(15, 23, 42, .16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .9);
+  box-shadow: 0 3px 12px rgb(15 23 42 / 18%);
+  backdrop-filter: blur(6px);
+}
+.map-controls-overlay .btn { min-width: 40px; min-height: 40px; padding: 6px 10px; }
+.map-controls-overlay .btn:last-child { min-width: 62px; }
+.metro-route-form select { min-width: 0; }
+.metro-legend-item { align-items: center; }
+.metro-legend-item i { flex: 0 0 13px; }
+.metro-legend-item strong { font-size: .82rem; }
+.metro-route-legend .transfer-station-key { border-radius: 2px; transform: rotate(45deg); }
+.station-interchange { fill: #fff; stroke: #17212b; stroke-width: 3; }
+.map-station.is-route .station-dot,
+.map-station.is-route .station-interchange { fill: #167c91; stroke: #fff; stroke-width: 4; }
+.map-station.is-transfer .station-dot,
+.map-station.is-transfer .station-interchange { fill: #111; stroke: #fff; stroke-width: 4; }
+.map-station.is-route-start .station-dot,
+.map-station.is-route-end .station-dot,
+.map-station.is-route-start .station-interchange,
+.map-station.is-route-end .station-interchange { stroke: #17212b; stroke-width: 5; }
+.metro-route-highlight-halo,
+.metro-route-highlight {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.metro-route-highlight-halo { stroke: #fff; stroke-width: 22; }
+.metro-route-highlight { stroke-width: 14; }
+.planner-form > .btn-primary { align-self: center; width: min(100%, 240px); }
+.metro-route-form .status-message { grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; }
+.metro-route-form .btn-primary { grid-column: 1 / -1; grid-row: 3; justify-self: center; min-width: 220px; }
+.status-message:empty { display: none; }
+@media (max-width: 700px) {
+  #cairo-map { height: 78vh; min-height: 540px; }
+  .route-place-fields { grid-template-columns: 1fr; }
+  .route-place-fields .location-input { grid-template-columns: 1fr; }
+  #origin-search-control .location-input { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .route-time-save { justify-content: flex-start; }
+  .route-time-save .save-trip-status { text-align: left; }
 }
