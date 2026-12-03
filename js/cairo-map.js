@@ -1,15 +1,12 @@
 const MASAR_CAIRO_MAP = (() => {
-  const WIDTH = 1280;
-  const HEIGHT = 1100;
+  const WIDTH = 760;
+  const HEIGHT = 1200;
   const stations = CAIRO_METRO_DATA.stations;
   const stationById = new Map(stations.map((station) => [station.id, station]));
   const lineById = new Map(CAIRO_METRO_DATA.lines.map((line) => [line.id, line]));
   const busStopById = new Map(CAIRO_BUS_DATA.stops.map((stop) => [stop.id, stop]));
   const busRouteById = new Map(CAIRO_BUS_DATA.routes.map((route) => [route.id, route]));
   const busRoutesByStop = new Map();
-  const transitGraphs = new Map();
-  const MAX_ACCESS_WALK_KM = 2.5;
-  const MAX_ACCESS_STOPS = 12;
   const BOUNDS = stations.reduce(
     (bounds, station) => ({
       minLat: Math.min(bounds.minLat, station.lat),
@@ -103,15 +100,6 @@ const MASAR_CAIRO_MAP = (() => {
   function findStation(name) {
     const normalized = String(name || "").trim().toLocaleLowerCase();
     return stations.find((station) => station.name.toLocaleLowerCase() === normalized) || null;
-  }
-
-  function getLineLabel(lineOrId) {
-    const line = typeof lineOrId === "string" ? lineById.get(lineOrId) : lineOrId;
-    const first = line && stationById.get(line.stationIds[0]);
-    const last = line && stationById.get(line.stationIds[line.stationIds.length - 1]);
-    return line && first && last
-      ? `${line.id} · ${first.name} ↔ ${last.name}`
-      : "Unknown Metro line";
   }
 
   function planJourney(fromId, toId, sortBy = "duration") {
@@ -234,7 +222,6 @@ const MASAR_CAIRO_MAP = (() => {
   }
 
   function buildTransitGraph(mode) {
-    if (transitGraphs.has(mode)) return transitGraphs.get(mode);
     const stops = getTransitStops(mode);
     const stopById = new Map(stops.map((stop) => [stop.id, stop]));
     const graph = new Map(stops.map((stop) => [stop.id, []]));
@@ -300,39 +287,27 @@ const MASAR_CAIRO_MAP = (() => {
       cells.get(key).push(stop.id);
     });
 
-    const transitGraph = { graph, stopById };
-    transitGraphs.set(mode, transitGraph);
-    return transitGraph;
+    return { graph, stopById };
   }
 
-  function planTransitJourney(fromInput, toInput, mode = "mixed", sortBy = "stops") {
+  function planTransitJourney(fromId, toId, mode = "mixed", sortBy = "stops") {
     if (!["metro", "mixed", "bus"].includes(mode)) return null;
     const { graph, stopById } = buildTransitGraph(mode);
-    const normalizeOptions = (input) => {
-      const options = Array.isArray(input) ? input : [{ id: input, walkingKm: 0 }];
-      return options.map((option) => {
-        const id = typeof option === "string" ? option : option && option.id;
-        const walkingKm = typeof option === "string" ? 0 : Number(option && option.walkingKm);
-        return id && stopById.has(id) && Number.isFinite(walkingKm) && walkingKm >= 0
-          ? { id, walkingKm }
-          : null;
-      }).filter(Boolean);
+    if (!stopById.has(fromId) || !stopById.has(toId) || fromId === toId) return null;
+
+    const initial = {
+      nodeId: fromId,
+      routeId: "",
+      stopCount: 0,
+      transfers: 0,
+      walkingKm: 0,
+      estimatedMinutes: 0,
+      previous: null,
+      edge: null
     };
-    const fromOptions = normalizeOptions(fromInput);
-    const toOptions = normalizeOptions(toInput);
-    if (!fromOptions.length || !toOptions.length) return null;
-
-    const destinationOptions = new Map();
-    toOptions.forEach((option) => {
-      const existing = destinationOptions.get(option.id);
-      if (!existing || option.walkingKm < existing.walkingKm) {
-        destinationOptions.set(option.id, option);
-      }
-    });
-
     const stateKey = (nodeId, routeId) => `${nodeId}|${routeId}`;
-    const costs = new Map();
-    const queue = [];
+    const costs = new Map([[stateKey(fromId, ""), initial]]);
+    const queue = [initial];
     function push(state) {
       queue.push(state);
       let index = queue.length - 1;
@@ -364,45 +339,15 @@ const MASAR_CAIRO_MAP = (() => {
       return first;
     }
 
-    fromOptions.forEach((option) => {
-      const initial = {
-        nodeId: option.id,
-        routeId: "",
-        stopCount: 0,
-        transfers: 0,
-        walkingKm: option.walkingKm,
-        estimatedMinutes: (option.walkingKm / 4.5) * 60,
-        previous: null,
-        edge: null,
-        startStopId: option.id,
-        originWalkingKm: option.walkingKm
-      };
-      const key = stateKey(initial.nodeId, initial.routeId);
-      if (!costs.has(key) || compareCosts(initial, costs.get(key), sortBy) < 0) {
-        costs.set(key, initial);
-        push(initial);
-      }
-    });
-
     let destination = null;
     while (queue.length) {
       const current = pop();
       const currentKey = stateKey(current.nodeId, current.routeId);
       if (costs.get(currentKey) !== current) continue;
-      const destinationOption = destinationOptions.get(current.nodeId);
-      if (destinationOption && current.stopCount > 0) {
-        const completed = {
-          ...current,
-          endStopId: current.nodeId,
-          destinationWalkingKm: destinationOption.walkingKm,
-          walkingKm: current.walkingKm + destinationOption.walkingKm,
-          estimatedMinutes: current.estimatedMinutes + (destinationOption.walkingKm / 4.5) * 60
-        };
-        if (!destination || compareCosts(completed, destination, sortBy) < 0) {
-          destination = completed;
-        }
+      if (current.nodeId === toId && current.stopCount > 0) {
+        destination = current;
+        break;
       }
-      if (destination && compareCosts(current, destination, sortBy) >= 0) break;
 
       (graph.get(current.nodeId) || []).forEach((edge) => {
         const isRide = edge.kind === "ride";
@@ -420,8 +365,6 @@ const MASAR_CAIRO_MAP = (() => {
           transfers: current.transfers + (isRide && current.routeId && current.routeId !== edge.routeId ? 1 : 0),
           walkingKm: current.walkingKm + (edge.kind === "walk" ? edge.distanceKm : 0),
           estimatedMinutes: current.estimatedMinutes + edgeMinutes + transferMinutes,
-          startStopId: current.startStopId,
-          originWalkingKm: current.originWalkingKm,
           previous: current,
           edge
         };
@@ -456,7 +399,7 @@ const MASAR_CAIRO_MAP = (() => {
       transitDistanceKm += distanceKm(stopById.get(edge.fromId), stopById.get(edge.toId));
     });
 
-    const stopIds = [destination.startStopId];
+    const stopIds = [fromId];
     edges.forEach((edge) => {
       if (edge.kind !== "walk" || edge.distanceKm > 0.025) stopIds.push(edge.toId);
     });
@@ -468,22 +411,8 @@ const MASAR_CAIRO_MAP = (() => {
       transfers: destination.transfers,
       walkingKm: destination.walkingKm,
       estimatedMinutes: destination.estimatedMinutes,
-      transitDistanceKm,
-      startStopId: destination.startStopId,
-      endStopId: destination.endStopId,
-      originWalkingKm: destination.originWalkingKm,
-      destinationWalkingKm: destination.destinationWalkingKm
+      transitDistanceKm
     };
-  }
-
-  function nearestTransitStops(lat, lon, mode = "mixed") {
-    const location = { lat: Number(lat), lon: Number(lon) };
-    if (!Number.isFinite(location.lat) || !Number.isFinite(location.lon)) return [];
-    return getTransitStops(mode)
-      .map((stop) => ({ stop, distanceKm: distanceKm(location, stop) }))
-      .filter((option) => option.distanceKm <= MAX_ACCESS_WALK_KM)
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .slice(0, MAX_ACCESS_STOPS);
   }
 
   function nearestTransitStop(lat, lon, mode = "mixed") {
@@ -504,11 +433,6 @@ const MASAR_CAIRO_MAP = (() => {
     let centerY = HEIGHT / 2;
     let drag = null;
     let selectedStationId = null;
-    let routeStationIds = new Set();
-    let transferStationIds = new Set();
-    let routeStartId = null;
-    let routeEndId = null;
-    let routeSegments = [];
 
     function render() {
       const shapeMarkup = CAIRO_METRO_DATA.lines.map((line) => {
@@ -520,67 +444,34 @@ const MASAR_CAIRO_MAP = (() => {
                 <polyline class="metro-line" points="${points}" stroke="${line.color}" />`;
       }).join("");
 
-      const routeMarkup = routeSegments.map((segment) => {
-        const line = lineById.get(segment.lineId);
-        if (!line) return "";
-        const fromIndex = line.stationIds.indexOf(segment.fromId);
-        const toIndex = line.stationIds.indexOf(segment.toId);
-        if (fromIndex < 0 || toIndex < 0) return "";
-        const step = fromIndex <= toIndex ? 1 : -1;
-        const points = [];
-        for (let index = fromIndex; ; index += step) {
-          const station = stationById.get(line.stationIds[index]);
-          const point = project(station.lat, station.lon);
-          points.push(`${point.x.toFixed(1)},${point.y.toFixed(1)}`);
-          if (index === toIndex) break;
-        }
-        const pointList = points.join(" ");
-        return `<polyline class="metro-route-highlight-halo" points="${pointList}" />
-                <polyline class="metro-route-highlight" points="${pointList}" stroke="#167c91" />`;
-      }).join("");
-
-      const stationMarkup = stations.map((station, index) => {
+      const stationMarkup = stations.map((station) => {
         const point = project(station.lat, station.lon);
-        const labelRight = index % 2 === 0;
-        const labelX = point.x + (labelRight ? 14 : -14);
-        const labelY = point.y + ((index % 3) - 1) * 3;
         const classes = [
           "map-station",
-          station.lines.length > 1 ? "is-interchange" : "",
-          selectedStationId === station.id ? "is-selected" : "",
-          routeStationIds.has(station.id) ? "is-route" : "",
-          transferStationIds.has(station.id) ? "is-transfer" : "",
-          routeStartId === station.id ? "is-route-start" : "",
-          routeEndId === station.id ? "is-route-end" : ""
+          selectedStationId === station.id ? "is-selected" : ""
         ].filter(Boolean).join(" ");
         return `<g class="${classes}" data-station-id="${station.id}" role="button" tabindex="0"
                     aria-label="${station.name}; lines ${station.lines.join(", ") || "not in route feed"}">
                   <title>${station.name} · ${station.lines.join(", ")}</title>
                   <circle class="station-hit" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="17" />
-                  ${station.lines.length > 1
-                    ? `<rect class="station-interchange" x="${(point.x - 6).toFixed(1)}" y="${(point.y - 6).toFixed(1)}" width="12" height="12" transform="rotate(45 ${point.x.toFixed(1)} ${point.y.toFixed(1)})" />`
-                    : `<circle class="station-dot" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="5.5" />`}
-                  <text class="station-label${labelRight ? " label-right" : " label-left"}"
-                        x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}">${station.name}</text>
+                  <circle class="station-dot" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="5.5" />
                 </g>`;
       }).join("");
 
       svg.innerHTML = `<rect class="map-background" x="0" y="0" width="${WIDTH}" height="${HEIGHT}" />
                        <g class="map-grid">
-                         <path d="M 0 ${HEIGHT * 0.25} H ${WIDTH} M 0 ${HEIGHT * 0.5} H ${WIDTH}
-                                  M 0 ${HEIGHT * 0.75} H ${WIDTH} M ${WIDTH * 0.25} 0 V ${HEIGHT}
-                                  M ${WIDTH * 0.5} 0 V ${HEIGHT} M ${WIDTH * 0.75} 0 V ${HEIGHT}" />
+                         <path d="M 0 300 H ${WIDTH} M 0 600 H ${WIDTH} M 0 900 H ${WIDTH}
+                                  M 190 0 V ${HEIGHT} M 380 0 V ${HEIGHT} M 570 0 V ${HEIGHT}" />
                        </g>
                        <g class="map-lines">${shapeMarkup}</g>
-                       <g class="map-route">${routeMarkup}</g>
                        <g class="map-stations">${stationMarkup}</g>`;
 
       legend.innerHTML = CAIRO_METRO_DATA.lines.map((line) =>
         `<span class="metro-legend-item"><i style="--line-color:${line.color}"></i>
-          <strong>${getLineLabel(line)}</strong></span>`
+          <strong>${line.id}</strong> ${line.name}</span>`
       ).join("");
 
-      mapStatus.textContent = `${stations.length} Metro stations · Select stations on the map or use the station lists above.`;
+      mapStatus.textContent = `${stations.length} Cairo Metro stations · Click a station to highlight it.`;
       updateView();
     }
 
@@ -598,35 +489,6 @@ const MASAR_CAIRO_MAP = (() => {
       selectedStationId = station.id;
       render();
       mapStatus.textContent = `${station.name} · Metro ${station.lines.join(", ")}`;
-    }
-
-    function showJourney(journey) {
-      routeStationIds = new Set(journey.stationIds);
-      routeSegments = journey.segments;
-      transferStationIds = new Set();
-      for (let index = 1; index < journey.segments.length; index += 1) {
-        if (journey.segments[index - 1].lineId !== journey.segments[index].lineId) {
-          transferStationIds.add(journey.segments[index].fromId);
-        }
-      }
-      routeStartId = journey.stationIds[0];
-      routeEndId = journey.stationIds[journey.stationIds.length - 1];
-      selectedStationId = null;
-      const routePoints = journey.stationIds.map((id) => {
-        const station = stationById.get(id);
-        return project(station.lat, station.lon);
-      });
-      const minX = Math.min(...routePoints.map((point) => point.x));
-      const maxX = Math.max(...routePoints.map((point) => point.x));
-      const minY = Math.min(...routePoints.map((point) => point.y));
-      const maxY = Math.max(...routePoints.map((point) => point.y));
-      const routeWidth = Math.max(80, maxX - minX);
-      const routeHeight = Math.max(80, maxY - minY);
-      zoom = Math.max(1, Math.min(5, (WIDTH * 0.82) / routeWidth, (HEIGHT * 0.82) / routeHeight));
-      centerX = (minX + maxX) / 2;
-      centerY = (minY + maxY) / 2;
-      render();
-      mapStatus.textContent = `Route highlighted: ${stationById.get(routeStartId).name} to ${stationById.get(routeEndId).name}. Transfer stations are highlighted differently.`;
     }
 
     svg.addEventListener("click", (event) => {
@@ -657,20 +519,20 @@ const MASAR_CAIRO_MAP = (() => {
 
     document.getElementById("map-zoom-in").addEventListener("click", () => {
       zoom = Math.min(6, zoom * 1.4);
-      render();
+      updateView();
     });
     document.getElementById("map-zoom-out").addEventListener("click", () => {
       zoom = Math.max(1, zoom / 1.4);
-      render();
+      updateView();
     });
     document.getElementById("map-reset").addEventListener("click", () => {
       zoom = 1;
       centerX = WIDTH / 2;
       centerY = HEIGHT / 2;
-      render();
+      updateView();
     });
     render();
-    return { selectStation: chooseStation, showJourney };
+    return { selectStation: chooseStation };
   }
 
   return {
@@ -683,9 +545,7 @@ const MASAR_CAIRO_MAP = (() => {
     getTransitStopLabel,
     findTransitStop,
     planTransitJourney,
-    nearestTransitStops,
     nearestTransitStop,
-    getLineLabel,
     stationById,
     lineById
   };

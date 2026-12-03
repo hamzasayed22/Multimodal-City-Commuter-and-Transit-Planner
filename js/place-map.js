@@ -4,17 +4,12 @@ const MASAR_PLACE_MAP = (() => {
 
   function mount({ onOriginSelected } = {}) {
     const mapElement = document.getElementById("place-map");
-    const originInput = document.getElementById("origin-input");
-    const originSearchButton = document.getElementById("search-origin-btn");
-    const locationButton = document.getElementById("use-current-location-btn");
-    const originResults = document.getElementById("origin-results");
-    const originStatus = document.getElementById("origin-status");
     const input = document.getElementById("destination-input");
     const searchButton = document.getElementById("search-place-btn");
     const status = document.getElementById("place-status");
     const results = document.getElementById("place-results");
-    if (!mapElement || !originInput || !originSearchButton || !locationButton || !originResults || !originStatus ||
-        !input || !searchButton || !status || !results) return null;
+    const searchControlElement = document.getElementById("destination-search-control");
+    if (!mapElement || !input || !searchButton || !status || !results || !searchControlElement) return null;
 
     let destination = null;
     let marker = null;
@@ -22,14 +17,9 @@ const MASAR_PLACE_MAP = (() => {
     let originMarker = null;
     let accuracyCircle = null;
     let lastSearchAt = 0;
-    let originRequestId = 0;
-    let stopLocationTracking = () => {};
-    let destinationSearch = null;
-    let originSearch = null;
     let map = null;
 
     function fitPins() {
-      if (!map) return;
       const points = [];
       if (destination) points.push([destination.lat, destination.lon]);
       if (origin) points.push([origin.lat, origin.lon]);
@@ -41,339 +31,61 @@ const MASAR_PLACE_MAP = (() => {
     }
 
     function setDestination(place) {
-      if (destinationSearch) destinationSearch.invalidate();
-      const lat = Number(place.lat);
-      const lon = Number(place.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        destination = null;
-        if (map && marker) map.removeLayer(marker);
-        marker = null;
-        status.textContent = "This destination did not include valid map coordinates. Choose another place.";
-        return;
-      }
       destination = {
         name: place.name,
-        lat,
-        lon
+        lat: Number(place.lat),
+        lon: Number(place.lon)
       };
       input.value = place.name;
       results.replaceChildren();
-      status.textContent = "";
+      status.textContent = `Destination selected: ${place.name}.`;
       if (map && marker) map.removeLayer(marker);
       if (map) {
-        map.invalidateSize();
         marker = L.marker([destination.lat, destination.lon], { icon: destinationIcon }).addTo(map);
         const popup = document.createElement("span");
         popup.textContent = destination.name;
         marker.bindPopup(popup);
-        map.setView([destination.lat, destination.lon], 17, { animate: true });
-      }
-    }
-
-    function removeOriginMarkers() {
-      if (map && originMarker) map.removeLayer(originMarker);
-      if (map && accuracyCircle) map.removeLayer(accuracyCircle);
-      originMarker = null;
-      accuracyCircle = null;
-    }
-
-    function clearOrigin({ clearInput = false } = {}) {
-      originRequestId += 1;
-      stopLocationTracking();
-      origin = null;
-      removeOriginMarkers();
-      originResults.replaceChildren();
-      if (clearInput) originInput.value = "";
-    }
-
-    function setOrigin(place) {
-      if (originSearch) originSearch.invalidate();
-      const lat = Number(place.lat);
-      const lon = Number(place.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        clearOrigin();
-        originStatus.textContent = "This starting point did not include valid map coordinates. Choose another place.";
-        return;
-      }
-
-      clearOrigin();
-      origin = {
-        name: place.name,
-        lat,
-        lon,
-        accuracy: 0,
-        source: "manual"
-      };
-      originInput.value = place.name;
-      if (map) {
-        originMarker = L.marker([origin.lat, origin.lon], { icon: originIcon, zIndexOffset: 1000 })
-          .addTo(map)
-          .bindPopup(origin.name);
         fitPins();
       }
-      originStatus.textContent = `Starting point selected: ${origin.name}.`;
-      if (onOriginSelected) onOriginSelected(origin);
     }
 
-    function attachPlaceSearch({ searchInput, button, searchResults, searchStatus, placeType, onSelect, onEdit }) {
-      let revision = 0;
-      searchInput.addEventListener("focus", () => searchResults.replaceChildren());
-      searchInput.addEventListener("input", () => {
-        revision += 1;
-        if (onEdit) onEdit(searchInput.value);
-      });
-
-      async function searchPlace() {
-        const query = searchInput.value.trim();
-        if (!query) {
-          searchStatus.textContent = `Enter a ${placeType} first.`;
-          return;
-        }
-
-        button.disabled = true;
-        searchResults.replaceChildren();
-        searchStatus.textContent = `Searching OpenStreetMap for this ${placeType}…`;
-        const requestRevision = revision;
-        try {
-          const delay = Math.max(0, 1000 - (Date.now() - lastSearchAt));
-          if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
-          lastSearchAt = Date.now();
-          const url = new URL("https://nominatim.openstreetmap.org/search");
-          const normalizedQuery = query.toLowerCase().replace(/\s+/g, " ").trim();
-          const geocoderQuery = ["cs modern", "modern academy", "modern academy for computer science"].includes(normalizedQuery)
-            ? "Modern Academy for Computer Science, Cairo, Egypt"
-            : query;
-          url.search = new URLSearchParams({
-            q: geocoderQuery,
-            format: "jsonv2",
-            countrycodes: "eg",
-            viewbox: "31.00,30.25,31.75,29.70",
-            bounded: "1",
-            addressdetails: "1",
-            limit: "8"
-          }).toString();
-          const response = await fetch(url);
-          if (!response.ok) throw new Error(`OpenStreetMap geocoder returned ${response.status}.`);
-          const places = await response.json();
-          if (requestRevision !== revision || searchInput.value.trim() !== query) {
-            searchStatus.textContent = "The search text changed. Search again to choose a place.";
-            return;
-          }
-          if (!Array.isArray(places) || places.length === 0) {
-            searchStatus.textContent = `No matching ${placeType}s found. Try a nearby place.`;
-            return;
-          }
-
-          searchStatus.textContent = `Choose the matching ${placeType}:`;
-          places.forEach((place) => {
-            const result = document.createElement("button");
-            result.type = "button";
-            result.className = "place-result";
-            const label = place.name
-              ? `${place.name} — ${place.display_name}`
-              : place.display_name;
-            result.textContent = label;
-            result.addEventListener("click", (event) => {
-              if (window.L) L.DomEvent.stopPropagation(event);
-              else event.stopPropagation();
-              if (requestRevision !== revision || searchInput.value.trim() !== query) {
-                searchResults.replaceChildren();
-                searchStatus.textContent = "The search text changed. Search again to choose a place.";
-                return;
-              }
-              onSelect({
-                name: label,
-                lat: Number(place.lat),
-                lon: Number(place.lon)
-              });
-            });
-            searchResults.appendChild(result);
-          });
-        } catch (error) {
-          console.error(`Could not search OpenStreetMap for the ${placeType}.`, error);
-          searchStatus.textContent = `Could not search OpenStreetMap for the ${placeType}. Try again later.`;
-        } finally {
-          button.disabled = false;
-        }
-      }
-
-      button.addEventListener("click", searchPlace);
+    if (!window.L) {
+      searchControlElement.hidden = false;
+      status.textContent = "The destination map could not load. Search for a transit stop instead.";
+      searchButton.disabled = true;
       return {
-        invalidate() {
-          revision += 1;
-          searchResults.replaceChildren();
+        getDestination: () => destination,
+        getOrigin: () => origin,
+        setDestination(place) {
+          destination = {
+            name: place.name,
+            lat: Number(place.lat),
+            lon: Number(place.lon)
+          };
+          input.value = place.name;
+          status.textContent = `Destination selected: ${place.name}.`;
         },
-        searchPlace
+        searchPlace: async () => {}
       };
     }
 
-    destinationSearch = attachPlaceSearch({
-      searchInput: input,
-      button: searchButton,
-      searchResults: results,
-      searchStatus: status,
-      placeType: "destination",
-      onSelect: setDestination,
-      onEdit(value) {
-        if (destination && value !== destination.name) {
-          destination = null;
-          if (map && marker) map.removeLayer(marker);
-          marker = null;
-        }
-      }
-    });
-    originSearch = attachPlaceSearch({
-      searchInput: originInput,
-      button: originSearchButton,
-      searchResults: originResults,
-      searchStatus: originStatus,
-      placeType: "starting point",
-      onSelect: setOrigin,
-      onEdit(value) {
-        if (origin && value !== origin.name) {
-          clearOrigin();
-          originStatus.textContent = "Choose a starting point result or select Use my location.";
-        }
-      }
-    });
-
-    const destinationIcon = window.L ? L.divIcon({
+    const destinationIcon = L.divIcon({
       className: "destination-map-marker",
       html: "<span></span>",
       iconSize: [26, 26],
       iconAnchor: [13, 13]
-    }) : null;
-    const originIcon = window.L ? L.divIcon({
-      className: "current-location-marker",
-      html: "<span></span>",
-      iconSize: [24, 24],
-      iconAnchor: [12, 12]
-    }) : null;
-
-    function useCurrentLocation() {
-      if (!window.isSecureContext) {
-        originStatus.textContent = "Device location requires HTTPS or localhost. Open this site through localhost or a secure connection.";
-        return;
-      }
-      if (!navigator.geolocation) {
-        originStatus.textContent = "Device location is unavailable in this browser. Check browser support and location permissions.";
-        return;
-      }
-
-      clearOrigin({ clearInput: true });
-      if (originSearch) originSearch.invalidate();
-      const requestId = originRequestId;
-      locationButton.disabled = true;
-      originStatus.textContent = "Waiting for location permission…";
-      let watchId = null;
-      let timeoutId = null;
-      let bestAccuracy = Infinity;
-
-      function stopWatching() {
-        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-        if (timeoutId !== null) window.clearTimeout(timeoutId);
-        timeoutId = null;
-        locationButton.disabled = false;
-        if (stopLocationTracking === stopWatching) stopLocationTracking = () => {};
-      }
-
-      function showLocationError(error) {
-        if (requestId !== originRequestId) return;
-        stopWatching();
-        if (error.code === 1) {
-          originStatus.textContent = "Location permission was denied. Allow location access for this site in your browser settings, then try again.";
-        } else if (error.code === 3) {
-          originStatus.textContent = origin
-            ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
-            : "Getting your location timed out. Check device location services and try again.";
-        } else {
-          originStatus.textContent = origin
-            ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
-            : "Your location is unavailable. Check device location services and browser permissions, then try again.";
-        }
-      }
-
-      function updateLocation(position) {
-        if (requestId !== originRequestId) return;
-        const accuracy = position.coords.accuracy;
-        const lat = position.coords.latitude;
-        const lon = position.coords.longitude;
-        if (!Number.isFinite(accuracy) || !Number.isFinite(lat) || !Number.isFinite(lon) || accuracy >= bestAccuracy) return;
-        bestAccuracy = accuracy;
-        origin = {
-          name: "Current location",
-          lat,
-          lon,
-          accuracy,
-          source: "gps"
-        };
-        originInput.value = origin.name;
-        removeOriginMarkers();
-        if (map) {
-          originMarker = L.marker([origin.lat, origin.lon], {
-            icon: originIcon,
-            zIndexOffset: 1000
-          }).addTo(map);
-          originMarker.bindPopup("Your current location");
-          accuracyCircle = L.circle([origin.lat, origin.lon], {
-            radius: origin.accuracy,
-            className: "location-accuracy-circle",
-            weight: 1
-          }).addTo(map);
-          fitPins();
-        }
-        if (onOriginSelected) onOriginSelected(origin);
-
-        if (accuracy <= PRECISE_ACCURACY_METERS) {
-          stopWatching();
-          originStatus.textContent = `Your current location is pinned (GPS accuracy ±${Math.round(accuracy)} m).`;
-        } else {
-          originStatus.textContent =
-            `Location estimate is too approximate (±${Math.round(accuracy)} m). Waiting for a more precise fix…`;
-        }
-      }
-
-      stopLocationTracking = stopWatching;
-      try {
-        watchId = navigator.geolocation.watchPosition(updateLocation, showLocationError, {
-          enableHighAccuracy: true,
-          timeout: 30000,
-          maximumAge: 0
-        });
-        timeoutId = window.setTimeout(() => {
-          if (requestId !== originRequestId) return;
-          const accuracy = origin && Math.round(origin.accuracy);
-          stopWatching();
-          originStatus.textContent = accuracy
-            ? `Location is still approximate (±${accuracy} m). Enable precise location on your device and try again.`
-            : "Getting your location timed out. Check device location services and try again.";
-        }, 20000);
-      } catch (error) {
-        stopWatching();
-        console.error("Could not start device location tracking.", error);
-        originStatus.textContent = "Could not start device location. Check browser permissions and device location settings.";
-      }
-    }
-
-    locationButton.addEventListener("click", useCurrentLocation);
-
-    if (!window.L) {
-      status.textContent = "The destination map could not load, but place search is still available.";
-      originStatus.textContent = "";
-      return {
-        getDestination: () => destination,
-        getOrigin: () => origin,
-        setDestination,
-        setOrigin,
-        searchPlace: destinationSearch.searchPlace
-      };
-    }
-
+    });
     map = L.map(mapElement).setView(CAIRO_CENTER, 11);
+    const searchControl = L.control({ position: "topleft" });
+    searchControl.onAdd = () => {
+      searchControlElement.hidden = false;
+      L.DomEvent.disableClickPropagation(searchControlElement);
+      L.DomEvent.disableScrollPropagation(searchControlElement);
+      return searchControlElement;
+    };
+    searchControl.addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      className: "gps-dark-tiles",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     map.on("click", (event) => {
@@ -385,12 +97,185 @@ const MASAR_PLACE_MAP = (() => {
       });
     });
 
+    const locationControl = L.control({ position: "topright" });
+    locationControl.onAdd = () => {
+      const container = L.DomUtil.create("div", "leaflet-bar location-map-control");
+      const button = L.DomUtil.create("button", "location-map-button", container);
+      button.type = "button";
+      button.title = "Use my current location";
+      button.setAttribute("aria-label", "Use my current location");
+      button.textContent = "◎ Use my location";
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(button, "click", () => {
+        if (!window.isSecureContext) {
+          status.textContent = "Device location requires HTTPS or localhost. Open this site through localhost or a secure connection.";
+          return;
+        }
+        if (!navigator.geolocation) {
+          status.textContent = "Device location is unavailable in this browser. Check browser support and location permissions.";
+          return;
+        }
+
+        button.disabled = true;
+        status.textContent = "Waiting for location permission…";
+        let watchId = null;
+        let timeoutId = null;
+        let bestAccuracy = Infinity;
+
+        function stopWatching() {
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          watchId = null;
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+          timeoutId = null;
+          button.disabled = false;
+        }
+
+        function showLocationError(error) {
+          stopWatching();
+          if (error.code === 1) {
+            status.textContent = "Location permission was denied. Allow location access for this site in your browser settings, then try again.";
+          } else if (error.code === 3) {
+            status.textContent = origin
+              ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
+              : "Getting your location timed out. Check device location services and try again.";
+          } else {
+            status.textContent = origin
+              ? `Location is still approximate (±${Math.round(origin.accuracy)} m). Enable precise location on your device and try again.`
+              : "Your location is unavailable. Check device location services and browser permissions, then try again.";
+          }
+        }
+
+        function updateLocation(position) {
+          const accuracy = position.coords.accuracy;
+          if (!Number.isFinite(accuracy) || accuracy >= bestAccuracy) return;
+          bestAccuracy = accuracy;
+          origin = {
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+            accuracy
+          };
+          if (originMarker) map.removeLayer(originMarker);
+          if (accuracyCircle) map.removeLayer(accuracyCircle);
+          const currentIcon = L.divIcon({
+            className: "current-location-marker",
+            html: '<span></span>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          originMarker = L.marker([origin.lat, origin.lon], {
+            icon: currentIcon,
+            zIndexOffset: 1000
+          }).addTo(map);
+          originMarker.bindPopup("Your current location");
+          accuracyCircle = L.circle([origin.lat, origin.lon], {
+            radius: origin.accuracy,
+            className: "location-accuracy-circle",
+            weight: 1
+          }).addTo(map);
+          fitPins();
+          if (onOriginSelected) onOriginSelected(origin);
+
+          if (accuracy <= PRECISE_ACCURACY_METERS) {
+            stopWatching();
+            status.textContent =
+              `Your current location is pinned (GPS accuracy ±${Math.round(accuracy)} m).`;
+          } else {
+            status.textContent =
+              `Location estimate is too approximate (±${Math.round(accuracy)} m). Waiting for a more precise fix…`;
+          }
+        }
+
+        try {
+          watchId = navigator.geolocation.watchPosition(updateLocation, showLocationError, {
+            enableHighAccuracy: true,
+            timeout: 30000,
+            maximumAge: 0
+          });
+          timeoutId = window.setTimeout(() => {
+            const accuracy = origin && Math.round(origin.accuracy);
+            stopWatching();
+            status.textContent = accuracy
+              ? `Location is still approximate (±${accuracy} m). Enable precise location on your device and try again.`
+              : "Getting your location timed out. Check device location services and try again.";
+          }, 20000);
+        } catch (error) {
+          stopWatching();
+          console.error("Could not start device location tracking.", error);
+          status.textContent = "Could not start device location. Check browser permissions and device location settings.";
+        }
+      });
+      return container;
+    };
+    locationControl.addTo(map);
+
+    input.addEventListener("input", () => {
+      if (destination && input.value !== destination.name) destination = null;
+      if (!destination && marker) {
+        map.removeLayer(marker);
+        marker = null;
+      }
+    });
+
+    async function searchPlace() {
+      const query = input.value.trim();
+      if (!query) {
+        status.textContent = "Enter a place name or address first.";
+        return;
+      }
+
+      searchButton.disabled = true;
+      results.replaceChildren();
+      status.textContent = "Searching OpenStreetMap for this destination…";
+      try {
+        const delay = Math.max(0, 1000 - (Date.now() - lastSearchAt));
+        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+        lastSearchAt = Date.now();
+        const url = new URL("https://nominatim.openstreetmap.org/search");
+        url.search = new URLSearchParams({
+          q: query,
+          format: "jsonv2",
+          countrycodes: "eg",
+          limit: "5"
+        }).toString();
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`OpenStreetMap geocoder returned ${response.status}.`);
+        const places = await response.json();
+        if (!Array.isArray(places) || places.length === 0) {
+          status.textContent = "No matching places found. Try a nearby landmark or transit stop.";
+          return;
+        }
+
+        status.textContent = "Choose the matching destination:";
+        places.forEach((place) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "place-result";
+          button.textContent = place.display_name;
+          button.addEventListener("click", () => setDestination({
+            name: place.display_name,
+            lat: place.lat,
+            lon: place.lon
+          }));
+          results.appendChild(button);
+        });
+      } catch (error) {
+        console.error("Could not search OpenStreetMap for the destination.", error);
+        status.textContent = "Could not search OpenStreetMap right now. Choose a transit stop or try again later.";
+      } finally {
+        searchButton.disabled = false;
+      }
+    }
+
+    searchButton.addEventListener("click", searchPlace);
     return {
-      getDestination: () => destination && input.value === destination.name ? destination : null,
-      getOrigin: () => origin,
+      getDestination() {
+        return destination && input.value === destination.name ? destination : null;
+      },
+      getOrigin() {
+        return origin;
+      },
       setDestination,
-      setOrigin,
-      searchPlace: destinationSearch.searchPlace
+      searchPlace
     };
   }
 

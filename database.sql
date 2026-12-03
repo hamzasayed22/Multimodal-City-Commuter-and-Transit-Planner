@@ -12,11 +12,9 @@ CREATE TABLE users (
 CREATE TABLE saved_trips (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
-  origin VARCHAR(255) NOT NULL,
-  destination VARCHAR(255) NOT NULL,
-  route_data TEXT NULL,
-  route_key CHAR(64) NOT NULL,
+  origin VARCHAR(120) NOT NULL,
+  destination VARCHAR(120) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY unique_user_trip (user_id, origin, destination, route_key),
+  UNIQUE KEY unique_user_trip (user_id, origin, destination),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
