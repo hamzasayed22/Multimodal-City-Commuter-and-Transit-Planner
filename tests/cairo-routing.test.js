@@ -70,6 +70,46 @@ test("Metro line labels use the ordered terminal station names", () => {
   assert.equal(map.getLineLabel(line), "M1 · Helwan ↔ New El-Marg");
 });
 
+test("City Center branch is drawn separately to the right of the main LRT trunk", () => {
+  const elements = new Map();
+  ["cairo-map", "metro-legend", "map-status", "map-zoom-in", "map-zoom-out", "map-reset"]
+    .forEach((id) => elements.set(id, {
+      addEventListener() {},
+      setAttribute() {},
+      innerHTML: "",
+      textContent: ""
+    }));
+  const renderContext = vm.createContext({
+    console,
+    document: { getElementById: (id) => elements.get(id) }
+  });
+  for (const file of ["js/cairo-metro-data.js", "js/cairo-bus-data.js", "js/cairo-map.js"]) {
+    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    vm.runInContext(source, renderContext, { filename: file });
+  }
+  vm.runInContext("MASAR_CAIRO_MAP.mount()", renderContext);
+  const svgMarkup = elements.get("cairo-map").innerHTML;
+  const metroLines = [...svgMarkup.matchAll(/<polyline class="metro-line" points="([^"]+)"/g)];
+  const branchPoints = metroLines[4][1].split(" ").map((pair) => pair.split(",").map(Number));
+
+  assert.deepEqual(branchPoints, [
+    [1150, 465], [1450, 465], [1450, 365], [1450, 265], [1560, 185], [1680, 185]
+  ]);
+  assert.ok(branchPoints[1][0] > branchPoints[0][0], "branch should leave Badr to the right");
+  assert.ok(branchPoints[2][0] > 1150, "branch stations should not overlap the main trunk");
+
+  const journey = map.planJourney("M3_adly_mansour", "LRT_city_center");
+  assert.ok(journey);
+  assert.deepEqual(Array.from(journey.stationIds).slice(-6), [
+    "LRT_badr",
+    "LRT_industrial_park",
+    "LRT_knowledge_city",
+    "LRT_west_ramadan",
+    "LRT_tenth_ramadan",
+    "LRT_city_center"
+  ]);
+});
+
 test("Metro map renders station labels, interchange markers, and highlighted route lines", () => {
   const elements = new Map();
   ["cairo-map", "metro-legend", "map-status", "map-zoom-in", "map-zoom-out", "map-reset"]

@@ -211,11 +211,11 @@
   border: 2px solid #fff;
   border-radius: 50%;
 }
-.route-station-key { background: #167c91; }
-.transfer-station-key { background: #111; }
-.map-station.is-route .station-dot { fill: #167c91; stroke: #fff; stroke-width: 4; }
+.route-station-key { background: #45d9e8; }
+.transfer-station-key { background: #ffd166; }
+.map-station.is-route .station-dot { fill: #45d9e8; stroke: #fff; stroke-width: 4; }
 .map-station.is-route-start .station-dot,
-.map-station.is-route-end .station-dot { stroke: #17212b; stroke-width: 5; }
+.map-station.is-route-end .station-dot { stroke: var(--primary); stroke-width: 5; }
 .metro-transfer-instruction { color: #f0a52b; font-weight: 700; }
 .field-row {
   display: grid;
@@ -565,7 +565,7 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: #f5f4ef;
+  background: #0a0f18;
 }
 
 #cairo-map {
@@ -582,12 +582,12 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 }
 
 .map-background {
-  fill: #f5f4ef;
+  fill: #0a0f18;
 }
 
 .map-grid path {
   fill: none;
-  stroke: #e4e3dc;
+  stroke: #1a2434;
   stroke-width: 1;
   stroke-dasharray: 3 8;
 }
@@ -600,7 +600,7 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 }
 
 .metro-line-halo {
-  stroke: #fff;
+  stroke: #0a0f18;
   stroke-width: 12;
 }
 
@@ -614,8 +614,8 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 }
 
 .station-dot {
-  fill: #fff;
-  stroke: #17212b;
+  fill: #101621;
+  stroke: #e6edf7;
   stroke-width: 3;
   cursor: pointer;
 }
@@ -669,7 +669,7 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 .route-time-save .route-duration { white-space: nowrap; }
 .route-time-save .save-trip-status { flex-basis: 100%; text-align: right; }
 #cairo-map { height: min(88vh, 960px); min-height: 680px; }
-.station-label { font-size: 11px; font-weight: 700; fill: #17212b; paint-order: stroke; stroke: #f5f4ef; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.station-label { font-size: 11px; font-weight: 700; fill: #dbe4f2; paint-order: stroke; stroke: #0a0f18; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
 .station-label.label-right { text-anchor: start; }
 .station-label.label-left { text-anchor: end; }
 #metro-route-summary { margin-top: 14px; padding: 14px 18px 14px 34px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
@@ -699,10 +699,10 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   top: 14px;
   left: 14px;
   padding: 7px;
-  border: 1px solid rgba(15, 23, 42, .16);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: rgba(255, 255, 255, .9);
-  box-shadow: 0 3px 12px rgb(15 23 42 / 18%);
+  background: rgba(16, 22, 33, .88);
+  box-shadow: 0 3px 14px rgb(0 0 0 / 45%);
   backdrop-filter: blur(6px);
 }
 .map-controls-overlay .btn { min-width: 40px; min-height: 40px; padding: 6px 10px; }
@@ -712,15 +712,15 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
 .metro-legend-item i { flex: 0 0 13px; }
 .metro-legend-item strong { font-size: .82rem; }
 .metro-route-legend .transfer-station-key { border-radius: 2px; transform: rotate(45deg); }
-.station-interchange { fill: #fff; stroke: #17212b; stroke-width: 3; }
+.station-interchange { fill: #101621; stroke: #fff; stroke-width: 3; }
 .map-station.is-route .station-dot,
-.map-station.is-route .station-interchange { fill: #167c91; stroke: #fff; stroke-width: 4; }
+.map-station.is-route .station-interchange { fill: #45d9e8; stroke: #fff; stroke-width: 4; }
 .map-station.is-transfer .station-dot,
-.map-station.is-transfer .station-interchange { fill: #111; stroke: #fff; stroke-width: 4; }
+.map-station.is-transfer .station-interchange { fill: #ffd166; stroke: #fff; stroke-width: 4; }
 .map-station.is-route-start .station-dot,
 .map-station.is-route-end .station-dot,
 .map-station.is-route-start .station-interchange,
-.map-station.is-route-end .station-interchange { stroke: #17212b; stroke-width: 5; }
+.map-station.is-route-end .station-interchange { stroke: var(--primary); stroke-width: 5; }
 .metro-route-highlight-halo,
 .metro-route-highlight {
   fill: none;
@@ -728,7 +728,7 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   stroke-linejoin: round;
   pointer-events: none;
 }
-.metro-route-highlight-halo { stroke: #fff; stroke-width: 22; }
+.metro-route-highlight-halo { stroke: rgba(69, 217, 232, .22); stroke-width: 22; }
 .metro-route-highlight { stroke-width: 14; }
 .planner-form > .btn-primary { align-self: center; width: min(100%, 240px); }
 .metro-route-form .status-message { grid-column: 1 / -1; grid-row: 2; margin: 0; text-align: center; }
@@ -741,4 +741,86 @@ body[data-page="register"] .hero::before { content: "MASAR ACCOUNT"; }
   #origin-search-control .location-input { grid-template-columns: minmax(0, 1fr) auto auto; }
   .route-time-save { justify-content: flex-start; }
   .route-time-save .save-trip-status { text-align: left; }
+}
+
+.metro-legend-item[data-line-id] { cursor: pointer; }
+.metro-legend-item[data-line-id]:hover { background: var(--surface-hover); }
+
+
+/* Refined metro map + New Capital LRT treatment */
+.map-card {
+  padding: clamp(14px, 2vw, 24px);
+  border-color: rgba(116, 139, 176, .28);
+  background:
+    radial-gradient(ellipse at 88% 12%, rgba(168, 85, 247, .075), transparent 34%),
+    linear-gradient(145deg, rgba(18, 27, 41, .98), rgba(9, 15, 25, .99));
+}
+.map-canvas {
+  position: relative;
+  border: 1px solid rgba(110, 132, 169, .26);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 76% 45%, rgba(124, 58, 237, .075), transparent 32%),
+    radial-gradient(ellipse at 34% 58%, rgba(14, 165, 233, .045), transparent 36%),
+    #080e19;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 18px 46px rgba(0,0,0,.22);
+}
+#cairo-map { height: min(82vh, 900px); min-height: 620px; }
+.map-grid path { stroke: rgba(112, 137, 174, .105); stroke-dasharray: 2 12; }
+.metro-line-halo { stroke: #080e19; stroke-width: 17; }
+.metro-line { stroke-width: 7.5; filter: drop-shadow(0 0 4px rgba(255,255,255,.12)); }
+.metro-line-halo.line-lrt { stroke: rgba(168, 85, 247, .18); stroke-width: 23; filter: blur(5px); }
+.metro-line.line-lrt { stroke-width: 9; filter: drop-shadow(0 0 5px rgba(168,85,247,.68)); }
+.is-lrt-station .station-dot {
+  fill: #f7edff;
+  stroke: #a855f7;
+  stroke-width: 3.5;
+  filter: drop-shadow(0 0 5px rgba(168,85,247,.75));
+}
+.is-lrt-station .station-label { fill: #ead7ff; font-size: 12px; font-weight: 800; }
+.is-lrt-terminal .station-dot {
+  fill: #a855f7;
+  stroke: #fff;
+  stroke-width: 4;
+  filter: drop-shadow(0 0 8px rgba(168,85,247,.95));
+}
+.is-lrt-terminal .station-hit { r: 23; }
+.is-lrt-terminal .station-label {
+  fill: #fff;
+  font-size: 14px;
+  font-weight: 900;
+}
+.metro-legend-item {
+  padding: 7px 12px;
+  border-color: rgba(122, 143, 178, .24);
+  background: rgba(13, 21, 33, .82);
+  transition: border-color .2s ease, background .2s ease, transform .2s ease;
+}
+.metro-legend-item:hover {
+  border-color: rgba(168, 85, 247, .6);
+  background: rgba(27, 36, 55, .96);
+  transform: translateY(-1px);
+}
+.metro-legend-item[data-line-id="LRT"] i {
+  box-shadow: 0 0 9px rgba(168,85,247,.85);
+}
+.map-controls-overlay {
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  padding: 7px;
+  border: 1px solid rgba(130, 151, 186, .25);
+  border-radius: 14px;
+  background: rgba(8, 14, 24, .78);
+  box-shadow: 0 8px 24px rgba(0,0,0,.2);
+  backdrop-filter: blur(12px);
+}
+.map-controls-overlay .btn {
+  min-width: 42px;
+  border-radius: 9px;
+}
+.map-data-note { padding: 2px 4px 0; }
+@media (max-width: 700px) {
+  #cairo-map { height: 72vh; min-height: 500px; }
+  .is-lrt-station .station-label { font-size: 13px; }
 }

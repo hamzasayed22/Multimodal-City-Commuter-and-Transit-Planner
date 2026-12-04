@@ -10,7 +10,11 @@ const MASAR_CAIRO_MAP = (() => {
   const transitGraphs = new Map();
   const MAX_ACCESS_WALK_KM = 2.5;
   const MAX_ACCESS_STOPS = 12;
-  const BOUNDS = stations.reduce(
+  // Extension lines (e.g. the LRT) are projected with the core metro scale, so the
+  // original network keeps its shape and the extension continues past its east edge.
+  const coreStations = stations.filter((station) =>
+    station.lines.some((id) => !(lineById.get(id) || {}).extension));
+  const BOUNDS = coreStations.reduce(
     (bounds, station) => ({
       minLat: Math.min(bounds.minLat, station.lat),
       maxLat: Math.max(bounds.maxLat, station.lat),
@@ -25,6 +29,10 @@ const MASAR_CAIRO_MAP = (() => {
   BOUNDS.maxLat += LAT_PADDING;
   BOUNDS.minLon -= LON_PADDING;
   BOUNDS.maxLon += LON_PADDING;
+  const projectX = (lon) =>
+    34 + ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * (WIDTH - 68);
+  const WORLD_WIDTH = Math.max(WIDTH, Math.ceil(Math.max(...stations.map((station) => projectX(station.lon))) + 120));
+  const MIN_ZOOM = Math.min(1, WIDTH / WORLD_WIDTH);
 
   CAIRO_BUS_DATA.patterns.forEach((pattern) => {
     pattern.stopIds.forEach((rawStopId) => {
@@ -39,6 +47,50 @@ const MASAR_CAIRO_MAP = (() => {
       x: 34 + ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * (WIDTH - 68),
       y: 34 + ((BOUNDS.maxLat - lat) / (BOUNDS.maxLat - BOUNDS.minLat)) * (HEIGHT - 68)
     };
+  }
+
+  // The Central Capital LRT is displayed as a clean north-to-south schematic
+  // branch descending from Adly Mansour, matching the requested map layout.
+  // Station coordinates and graph connections remain untouched for routing.
+  const LRT_SCHEMATIC_POINTS = {
+    // Main LRT trunk: Adly Mansour -> Badr -> Central Capital.
+    LRT_obour: [1190, 185],
+    LRT_mostakbal: [1180, 255],
+    LRT_shorouk: [1170, 325],
+    LRT_new_heliopolis: [1160, 395],
+    LRT_badr: [1150, 465],
+    LRT_robeeki: [1145, 535],
+    LRT_capital_gardens: [1140, 605],
+    LRT_capital_airport: [1140, 675],
+    LRT_arts_culture: [1145, 745],
+    LRT_cathedral: [1150, 815],
+    LRT_strategic_command: [1160, 885],
+    LRT_sports_city: [1170, 955],
+    LRT_central_capital: [1180, 1025],
+
+    // City Center branch: leave Badr to the right, then climb north on
+    // its own parallel track. This keeps its stations from sitting on top
+    // of the main LRT trunk.
+    LRT_industrial_park: [1450, 465],
+    LRT_knowledge_city: [1450, 365],
+    LRT_west_ramadan: [1450, 265],
+    LRT_tenth_ramadan: [1560, 185],
+    LRT_city_center: [1680, 185]
+  };
+  const LRT_CITY_BRANCH_STATIONS = new Set([
+    "LRT_industrial_park",
+    "LRT_knowledge_city",
+    "LRT_west_ramadan",
+    "LRT_tenth_ramadan",
+    "LRT_city_center"
+  ]);
+
+  function projectForLine(station, lineId) {
+    if (lineId.startsWith("LRT") && LRT_SCHEMATIC_POINTS[station.id]) {
+      const [x, y] = LRT_SCHEMATIC_POINTS[station.id];
+      return { x, y };
+    }
+    return project(station.lat, station.lon);
   }
 
   function distanceKm(a, b) {
@@ -512,10 +564,16 @@ const MASAR_CAIRO_MAP = (() => {
 
     function render() {
       const shapeMarkup = CAIRO_METRO_DATA.lines.map((line) => {
-        const points = line.shape.map(([lat, lon]) => {
-          const point = project(lat, lon);
-          return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
-        }).join(" ");
+        const points = line.id.startsWith("LRT")
+          ? line.stationIds.map((stationId) => {
+              const station = stationById.get(stationId);
+              const point = projectForLine(station, line.id);
+              return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+            }).join(" ")
+          : line.shape.map(([lat, lon]) => {
+              const point = project(lat, lon);
+              return `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+            }).join(" ");
         return `<polyline class="metro-line-halo" points="${points}" />
                 <polyline class="metro-line" points="${points}" stroke="${line.color}" />`;
       }).join("");
@@ -530,20 +588,32 @@ const MASAR_CAIRO_MAP = (() => {
         const points = [];
         for (let index = fromIndex; ; index += step) {
           const station = stationById.get(line.stationIds[index]);
-          const point = project(station.lat, station.lon);
+          const point = projectForLine(station, line.id);
           points.push(`${point.x.toFixed(1)},${point.y.toFixed(1)}`);
           if (index === toIndex) break;
         }
         const pointList = points.join(" ");
         return `<polyline class="metro-route-highlight-halo" points="${pointList}" />
-                <polyline class="metro-route-highlight" points="${pointList}" stroke="#167c91" />`;
+                <polyline class="metro-route-highlight" points="${pointList}" stroke="#45d9e8" />`;
       }).join("");
 
       const stationMarkup = stations.map((station, index) => {
-        const point = project(station.lat, station.lon);
-        const labelRight = index % 2 === 0;
-        const labelX = point.x + (labelRight ? 14 : -14);
-        const labelY = point.y + ((index % 3) - 1) * 3;
+        const point = LRT_CITY_BRANCH_STATIONS.has(station.id)
+          ? projectForLine(station, "LRT_CITY")
+          : station.lines.includes("LRT") && station.id !== "M3_adly_mansour"
+            ? projectForLine(station, "LRT")
+            : project(station.lat, station.lon);
+        const branchLabelOffsets = {
+          LRT_industrial_park: { x: 18, y: 5, right: true },
+          LRT_knowledge_city: { x: 18, y: 5, right: true },
+          LRT_west_ramadan: { x: 18, y: 5, right: true },
+          LRT_tenth_ramadan: { x: 0, y: -17, right: false },
+          LRT_city_center: { x: 18, y: 5, right: true }
+        };
+        const branchLabel = branchLabelOffsets[station.id];
+        const labelRight = branchLabel ? branchLabel.right : index % 2 === 0;
+        const labelX = point.x + (branchLabel ? branchLabel.x : labelRight ? 14 : -14);
+        const labelY = point.y + (branchLabel ? branchLabel.y : ((index % 3) - 1) * 3);
         const classes = [
           "map-station",
           station.lines.length > 1 ? "is-interchange" : "",
@@ -565,18 +635,20 @@ const MASAR_CAIRO_MAP = (() => {
                 </g>`;
       }).join("");
 
-      svg.innerHTML = `<rect class="map-background" x="0" y="0" width="${WIDTH}" height="${HEIGHT}" />
+      const gridStep = WIDTH / 4;
+      let gridPath = `M -4000 ${HEIGHT * 0.25} H ${WORLD_WIDTH + 4000} M -4000 ${HEIGHT * 0.5} H ${WORLD_WIDTH + 4000} M -4000 ${HEIGHT * 0.75} H ${WORLD_WIDTH + 4000}`;
+      for (let gx = 0; gx <= WORLD_WIDTH; gx += gridStep) gridPath += ` M ${gx} -4000 V ${HEIGHT + 4000}`;
+
+      svg.innerHTML = `<rect class="map-background" x="-4000" y="-4000" width="${WORLD_WIDTH + 8000}" height="${HEIGHT + 8000}" />
                        <g class="map-grid">
-                         <path d="M 0 ${HEIGHT * 0.25} H ${WIDTH} M 0 ${HEIGHT * 0.5} H ${WIDTH}
-                                  M 0 ${HEIGHT * 0.75} H ${WIDTH} M ${WIDTH * 0.25} 0 V ${HEIGHT}
-                                  M ${WIDTH * 0.5} 0 V ${HEIGHT} M ${WIDTH * 0.75} 0 V ${HEIGHT}" />
+                         <path d="${gridPath}" />
                        </g>
                        <g class="map-lines">${shapeMarkup}</g>
                        <g class="map-route">${routeMarkup}</g>
                        <g class="map-stations">${stationMarkup}</g>`;
 
-      legend.innerHTML = CAIRO_METRO_DATA.lines.map((line) =>
-        `<span class="metro-legend-item"><i style="--line-color:${line.color}"></i>
+      legend.innerHTML = CAIRO_METRO_DATA.lines.filter((line) => line.id !== "LRT_CITY").map((line) =>
+        `<span class="metro-legend-item" data-line-id="${line.id}" role="button" tabindex="0" title="Show ${line.id} on the map"><i style="--line-color:${line.color}"></i>
           <strong>${getLineLabel(line)}</strong></span>`
       ).join("");
 
@@ -587,8 +659,12 @@ const MASAR_CAIRO_MAP = (() => {
     function updateView() {
       const width = WIDTH / zoom;
       const height = HEIGHT / zoom;
-      const x = Math.max(0, Math.min(WIDTH - width, centerX - width / 2));
-      const y = Math.max(0, Math.min(HEIGHT - height, centerY - height / 2));
+      const clampCenter = (center, size, world) =>
+        size >= world ? world / 2 : Math.max(size / 2, Math.min(world - size / 2, center));
+      centerX = clampCenter(centerX, width, WORLD_WIDTH);
+      centerY = clampCenter(centerY, height, HEIGHT);
+      const x = centerX - width / 2;
+      const y = centerY - height / 2;
       svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
     }
 
@@ -622,12 +698,40 @@ const MASAR_CAIRO_MAP = (() => {
       const maxY = Math.max(...routePoints.map((point) => point.y));
       const routeWidth = Math.max(80, maxX - minX);
       const routeHeight = Math.max(80, maxY - minY);
-      zoom = Math.max(1, Math.min(5, (WIDTH * 0.82) / routeWidth, (HEIGHT * 0.82) / routeHeight));
+      zoom = Math.max(MIN_ZOOM, Math.min(5, (WIDTH * 0.82) / routeWidth, (HEIGHT * 0.82) / routeHeight));
       centerX = (minX + maxX) / 2;
       centerY = (minY + maxY) / 2;
       render();
       mapStatus.textContent = `Route highlighted: ${stationById.get(routeStartId).name} to ${stationById.get(routeEndId).name}. Transfer stations are highlighted differently.`;
     }
+
+    function focusLine(lineId) {
+      const line = lineById.get(lineId);
+      if (!line) return;
+      const points = line.id.startsWith("LRT")
+        ? line.stationIds.map((stationId) => projectForLine(stationById.get(stationId), line.id))
+        : line.shape.map(([lat, lon]) => project(lat, lon));
+      const minX = Math.min(...points.map((point) => point.x));
+      const maxX = Math.max(...points.map((point) => point.x));
+      const minY = Math.min(...points.map((point) => point.y));
+      const maxY = Math.max(...points.map((point) => point.y));
+      zoom = Math.max(MIN_ZOOM, Math.min(5, (WIDTH * 0.85) / Math.max(80, maxX - minX), (HEIGHT * 0.85) / Math.max(80, maxY - minY)));
+      centerX = (minX + maxX) / 2;
+      centerY = (minY + maxY) / 2;
+      render();
+      mapStatus.textContent = `${getLineLabel(line)} · ${line.stationIds.length} stations`;
+    }
+    legend.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-line-id]");
+      if (item) focusLine(item.dataset.lineId);
+    });
+    legend.addEventListener("keydown", (event) => {
+      const item = event.target.closest("[data-line-id]");
+      if (item && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        focusLine(item.dataset.lineId);
+      }
+    });
 
     svg.addEventListener("click", (event) => {
       const marker = event.target.closest("[data-station-id]");
@@ -660,7 +764,7 @@ const MASAR_CAIRO_MAP = (() => {
       render();
     });
     document.getElementById("map-zoom-out").addEventListener("click", () => {
-      zoom = Math.max(1, zoom / 1.4);
+      zoom = Math.max(MIN_ZOOM, zoom / 1.4);
       render();
     });
     document.getElementById("map-reset").addEventListener("click", () => {
