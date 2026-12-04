@@ -17,9 +17,9 @@ const busData = vm.runInContext("CAIRO_BUS_DATA", context);
 const nearbyPlaces = vm.runInContext("MASAR_NEARBY_PLACES", context);
 
 test("nearby-place search requests and enforces a 50 km radius", async () => {
-  let requestBody = "";
+  let requestBody;
   context.fetch = async (_url, options) => {
-    requestBody = options.body.get("data");
+    requestBody = JSON.parse(options.body);
     return {
       ok: true,
       json: async () => ({
@@ -31,11 +31,44 @@ test("nearby-place search requests and enforces a 50 km radius", async () => {
     };
   };
 
-  const places = await nearbyPlaces.search("restaurant", { lat: 0, lon: 0 });
+  const result = await nearbyPlaces.search("restaurant", { lat: 0, lon: 0 });
 
   assert.equal(nearbyPlaces.searchRadiusMeters, 50000);
-  assert.match(requestBody, /around:50000,/);
-  assert.deepEqual(places.map((place) => place.name), ["Within range"]);
+  assert.equal(requestBody.radiusMeters, 50000);
+  assert.equal(requestBody.categoryId, "restaurant");
+  assert.deepEqual(result.places.map((place) => place.name), ["Within range"]);
+  assert.equal(result.complete, true);
+});
+
+test("nearby-place search returns local results and reports a failed wider search", async () => {
+  const queries = [];
+  context.fetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    queries.push(request.radiusMeters);
+    if (request.radiusMeters === 50000) {
+      return {
+        ok: false,
+        status: 502,
+        json: async () => ({ error: "OpenStreetMap nearby search is temporarily unavailable." })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        elements: [
+          { type: "node", id: 1, lat: 30.01, lon: 31.2, tags: { name: "Nearby restaurant" } }
+        ]
+      })
+    };
+  };
+
+  const result = await nearbyPlaces.search("restaurant", { lat: 30, lon: 31.2 });
+
+  assert.equal(queries.length, 3);
+  assert.deepEqual(result.places.map((place) => place.name), ["Nearby restaurant"]);
+  assert.equal(result.searchedRadiusMeters, 15000);
+  assert.equal(result.complete, false);
+  assert.match(result.errorMessage, /temporarily unavailable/);
 });
 
 test("nearby access stops stay within the walking limit and candidate cap", () => {
@@ -487,14 +520,14 @@ test("nearby searches can request a one-shot device location", async () => {
   assert.equal(locationOptions.enableHighAccuracy, true);
 });
 
-test("nearby place categories query OSM and return the closest valid places", async () => {
+test("nearby place categories call the same-origin API and return the closest valid places", async () => {
   let requestUrl = "";
   let requestBody = "";
   const nearbyContext = vm.createContext({
     URLSearchParams,
     fetch: async (url, options) => {
       requestUrl = url;
-      requestBody = options.body.get("data");
+      requestBody = JSON.parse(options.body);
       return {
         ok: true,
         async json() {
@@ -521,11 +554,13 @@ test("nearby place categories query OSM and return the closest valid places", as
   );
   const results = await nearbyPlaces.search("restaurant", { lat: 30.0004, lon: 31.2 });
 
-  assert.equal(requestUrl, "https://overpass-api.de/api/interpreter");
-  assert.match(requestBody, /around:50000,30\.000,31\.200/);
-  assert.match(requestBody, /restaurant\|fast_food\|food_court/);
-  assert.deepEqual(Array.from(results, (place) => place.name), ["Nearest", "Second", "Restaurant"]);
-  assert.ok(results[0].distanceKm < results[1].distanceKm);
+  assert.equal(requestUrl, "user_api/nearby-places.php");
+  assert.equal(requestBody.radiusMeters, 50000);
+  assert.equal(requestBody.lat, 30);
+  assert.equal(requestBody.lon, 31.2);
+  assert.equal(requestBody.categoryId, "restaurant");
+  assert.deepEqual(Array.from(results.places, (place) => place.name), ["Nearest", "Second", "Restaurant"]);
+  assert.ok(results.places[0].distanceKm < results.places[1].distanceKm);
 });
 
 test("transit route cards omit addresses and intermediate stops and format estimated time", async () => {

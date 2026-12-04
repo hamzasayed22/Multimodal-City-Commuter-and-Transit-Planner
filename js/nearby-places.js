@@ -1,42 +1,38 @@
 const MASAR_NEARBY_PLACES = (() => {
-  const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+  const NEARBY_API_URL = "user_api/nearby-places.php";
   const SEARCH_RADIUS_METERS = 50000;
+  const SEARCH_RADII_METERS = [5000, 15000, SEARCH_RADIUS_METERS];
   const RESULT_LIMIT = 12;
   const categories = [
     {
       id: "restaurant",
       label: "Restaurants",
       icon: "🍽️",
-      fallbackName: "Restaurant",
-      selector: '["amenity"~"^(restaurant|fast_food|food_court)$"]'
+      fallbackName: "Restaurant"
     },
     {
       id: "hotel",
       label: "Hotels",
       icon: "🏨",
-      fallbackName: "Hotel",
-      selector: '["tourism"~"^(hotel|motel|hostel|guest_house)$"]'
+      fallbackName: "Hotel"
     },
     {
       id: "fuel",
       label: "Gas stations",
       icon: "⛽",
-      fallbackName: "Gas station",
-      selector: '["amenity"="fuel"]'
+      fallbackName: "Gas station"
     },
     {
       id: "hospital",
       label: "Hospitals",
       icon: "🏥",
-      fallbackName: "Hospital",
-      selector: '["amenity"="hospital"]'
+      fallbackName: "Hospital"
     },
     {
       id: "atm",
       label: "ATMs",
       icon: "🏧",
-      fallbackName: "ATM",
-      selector: '["amenity"="atm"]'
+      fallbackName: "ATM"
     }
   ];
 
@@ -63,50 +59,78 @@ const MASAR_NEARBY_PLACES = (() => {
 
     const queryLatitude = latitude.toFixed(3);
     const queryLongitude = longitude.toFixed(3);
-    const query = `[out:json][timeout:20];(nwr(around:${SEARCH_RADIUS_METERS},${queryLatitude},${queryLongitude})${category.selector};);out center tags;`;
-    const response = await fetch(OVERPASS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: new URLSearchParams({ data: query }),
-      signal
-    });
-    if (!response.ok) {
-      throw new Error(`OpenStreetMap nearby search returned HTTP ${response.status}.`);
-    }
+    let places = [];
+    let searchedRadiusMeters = 0;
+    for (const radiusMeters of SEARCH_RADII_METERS) {
+      try {
+        const response = await fetch(NEARBY_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            categoryId,
+            lat: Number(queryLatitude),
+            lon: Number(queryLongitude),
+            radiusMeters
+          }),
+          signal
+        });
+        let payload;
+        try {
+          payload = await response.json();
+        } catch (_error) {
+          throw new Error(`Nearby places API returned invalid JSON (HTTP ${response.status}).`);
+        }
+        if (!response.ok) {
+          throw new Error(payload.error || `Nearby places API returned HTTP ${response.status}.`);
+        }
+        if (!payload || !Array.isArray(payload.elements)) {
+          throw new Error("Nearby places API returned an invalid response.");
+        }
 
-    const payload = await response.json();
-    if (!payload || !Array.isArray(payload.elements)) {
-      throw new Error("OpenStreetMap returned an invalid nearby-place response.");
-    }
+        const seen = new Set();
+        places = payload.elements
+          .map((element) => {
+            const point = element.center || element;
+            const lat = Number(point.lat);
+            const lon = Number(point.lon);
+            const tags = element.tags && typeof element.tags === "object" ? element.tags : {};
+            const name = String(tags.name || tags.brand || tags.operator || category.fallbackName).trim();
+            if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+                !Number.isFinite(lon) || lon < -180 || lon > 180) return null;
 
-    const seen = new Set();
-    return payload.elements
-      .map((element) => {
-        const point = element.center || element;
-        const lat = Number(point.lat);
-        const lon = Number(point.lon);
-        const tags = element.tags && typeof element.tags === "object" ? element.tags : {};
-        const name = String(tags.name || tags.brand || tags.operator || category.fallbackName).trim();
-        if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
-            !Number.isFinite(lon) || lon < -180 || lon > 180) return null;
-
-        const distance = distanceKm({ lat: latitude, lon: longitude }, { lat, lon });
-        if (distance > SEARCH_RADIUS_METERS / 1000 + 0.1) return null;
-        const uniqueKey = `${name.toLowerCase()}|${lat.toFixed(5)}|${lon.toFixed(5)}`;
-        if (seen.has(uniqueKey)) return null;
-        seen.add(uniqueKey);
+            const distance = distanceKm({ lat: latitude, lon: longitude }, { lat, lon });
+            if (distance > radiusMeters / 1000 + 0.1) return null;
+            const uniqueKey = `${name.toLowerCase()}|${lat.toFixed(5)}|${lon.toFixed(5)}`;
+            if (seen.has(uniqueKey)) return null;
+            seen.add(uniqueKey);
+            return {
+              id: `${element.type || "place"}/${element.id || uniqueKey}`,
+              categoryId,
+              name,
+              lat,
+              lon,
+              distanceKm: distance
+            };
+          })
+          .filter(Boolean)
+          .sort((first, second) => first.distanceKm - second.distanceKm)
+          .slice(0, RESULT_LIMIT);
+        searchedRadiusMeters = radiusMeters;
+        if (places.length >= RESULT_LIMIT || radiusMeters === SEARCH_RADIUS_METERS) {
+          return { places, searchedRadiusMeters, complete: true };
+        }
+      } catch (error) {
+        if (error.name === "AbortError" || !searchedRadiusMeters) throw error;
         return {
-          id: `${element.type || "place"}/${element.id || uniqueKey}`,
-          categoryId,
-          name,
-          lat,
-          lon,
-          distanceKm: distance
+          places,
+          searchedRadiusMeters,
+          complete: false,
+          errorMessage: error.message || "The wider nearby-place search failed."
         };
-      })
-      .filter(Boolean)
-      .sort((first, second) => first.distanceKm - second.distanceKm)
-      .slice(0, RESULT_LIMIT);
+      }
+    }
+
+    return { places, searchedRadiusMeters, complete: true };
   }
 
   return { categories, search, searchRadiusMeters: SEARCH_RADIUS_METERS };

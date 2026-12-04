@@ -107,15 +107,19 @@
       return deviceLocationRequest;
     }
 
-    function renderNearbyPlaces(places, category) {
+    function renderNearbyPlaces(searchResult, category) {
+      const { places, searchedRadiusMeters, complete, errorMessage } = searchResult;
       if (!places.length) {
-        nearbyPlaceStatus.textContent = `No ${category.label.toLowerCase()} found within 50 km.`;
+        nearbyPlaceStatus.textContent = complete
+          ? `No ${category.label.toLowerCase()} found within 50 km.`
+          : `No ${category.label.toLowerCase()} found within ${searchedRadiusMeters / 1000} km. Wider search failed: ${errorMessage}`;
         nearbyPlaceResults.replaceChildren();
         return;
       }
 
-      nearbyPlaceStatus.textContent =
-        `Showing ${places.length} nearby ${category.label.toLowerCase()}. Select one to use it as your destination.`;
+      nearbyPlaceStatus.textContent = complete
+        ? `Showing ${places.length} nearby ${category.label.toLowerCase()}. Select one to use it as your destination.`
+        : `Showing ${places.length} nearby ${category.label.toLowerCase()} within ${searchedRadiusMeters / 1000} km. Wider search failed: ${errorMessage}`;
       nearbyPlaceResults.innerHTML = places.map((place, index) => {
         const distance = place.distanceKm < 1
           ? `${Math.round(place.distanceKm * 1000)} m away`
@@ -161,13 +165,13 @@
       try {
         const center = await getNearbySearchLocation();
         if (requestRevision !== nearbySearchRevision) return;
-        const places = await MASAR_NEARBY_PLACES.search(categoryId, center, {
+        const searchResult = await MASAR_NEARBY_PLACES.search(categoryId, center, {
           signal: controller.signal
         });
         if (requestRevision !== nearbySearchRevision) return;
-        nearbyPlaces = places;
-        placePicker.showNearbyPlaces(places, center, category.icon);
-        renderNearbyPlaces(places, category);
+        nearbyPlaces = searchResult.places;
+        placePicker.showNearbyPlaces(nearbyPlaces, center, category.icon);
+        renderNearbyPlaces(searchResult, category);
       } catch (error) {
         if (requestRevision !== nearbySearchRevision || error.name === "AbortError") return;
         console.error(`Could not find nearby ${category.label.toLowerCase()}.`, error);
