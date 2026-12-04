@@ -2,19 +2,38 @@ const MASAR_PLACE_MAP = (() => {
   const CAIRO_CENTER = [30.0444, 31.2357];
   const PRECISE_ACCURACY_METERS = 1000;
 
+  function getPlaceSubtitle(address = {}, placeName = "", fullAddress = "") {
+    const street = address.road || address.pedestrian || address.residential || address.highway;
+    const district = address.neighbourhood || address.suburb || address.city_district || address.quarter;
+    const locality = address.city || address.town || address.village || address.municipality;
+    const parts = [street, district || locality]
+      .filter((part) => typeof part === "string" && part.trim())
+      .map((part) => part.trim())
+      .filter((part, index, list) =>
+        part.toLowerCase() !== placeName.trim().toLowerCase() &&
+        list.findIndex((other) => other.toLowerCase() === part.toLowerCase()) === index
+      );
+    if (parts.length) return parts.join(" · ");
+
+    return String(fullAddress)
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part && part.toLowerCase() !== placeName.trim().toLowerCase())
+      .slice(0, 2)
+      .join(" · ");
+  }
+
   function mount({ onOriginSelected } = {}) {
     const mapElement = document.getElementById("place-map");
     const originInput = document.getElementById("origin-input");
-    const originSearchButton = document.getElementById("search-origin-btn");
     const locationButton = document.getElementById("use-current-location-btn");
     const originResults = document.getElementById("origin-results");
     const originStatus = document.getElementById("origin-status");
     const input = document.getElementById("destination-input");
-    const searchButton = document.getElementById("search-place-btn");
     const status = document.getElementById("place-status");
     const results = document.getElementById("place-results");
-    if (!mapElement || !originInput || !originSearchButton || !locationButton || !originResults || !originStatus ||
-        !input || !searchButton || !status || !results) return null;
+    if (!mapElement || !originInput || !locationButton || !originResults || !originStatus ||
+        !input || !status || !results) return null;
 
     let destination = null;
     let marker = null;
@@ -27,6 +46,7 @@ const MASAR_PLACE_MAP = (() => {
     let destinationSearch = null;
     let originSearch = null;
     let map = null;
+    let nearbyLayer = null;
 
     function fitPins() {
       if (!map) return;
@@ -53,8 +73,12 @@ const MASAR_PLACE_MAP = (() => {
       }
       destination = {
         name: place.name,
+        placeName: place.placeName || String(place.name).split(/\s+[—–]\s+/)[0].trim(),
+        fullAddress: place.fullAddress || "",
+        subtitle: place.subtitle || "",
         lat,
-        lon
+        lon,
+        source: place.source || "manual"
       };
       input.value = place.name;
       results.replaceChildren();
@@ -68,6 +92,15 @@ const MASAR_PLACE_MAP = (() => {
         marker.bindPopup(popup);
         map.setView([destination.lat, destination.lon], 17, { animate: true });
       }
+    }
+
+    function clearDestination({ clearInput = false } = {}) {
+      if (destinationSearch) destinationSearch.invalidate();
+      destination = null;
+      if (map && marker) map.removeLayer(marker);
+      marker = null;
+      results.replaceChildren();
+      if (clearInput) input.value = "";
     }
 
     function removeOriginMarkers() {
@@ -99,6 +132,9 @@ const MASAR_PLACE_MAP = (() => {
       clearOrigin();
       origin = {
         name: place.name,
+        placeName: place.placeName || String(place.name).split(/\s+[—–]\s+/)[0].trim(),
+        fullAddress: place.fullAddress || "",
+        subtitle: place.subtitle || "",
         lat,
         lon,
         accuracy: 0,
@@ -115,12 +151,19 @@ const MASAR_PLACE_MAP = (() => {
       if (onOriginSelected) onOriginSelected(origin);
     }
 
-    function attachPlaceSearch({ searchInput, button, searchResults, searchStatus, placeType, onSelect, onEdit }) {
+    function attachPlaceSearch({ searchInput, searchResults, searchStatus, placeType, onSelect, onEdit }) {
       let revision = 0;
+      let searching = false;
       searchInput.addEventListener("focus", () => searchResults.replaceChildren());
       searchInput.addEventListener("input", () => {
         revision += 1;
         if (onEdit) onEdit(searchInput.value);
+      });
+      searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          return searchPlace();
+        }
       });
 
       async function searchPlace() {
@@ -129,8 +172,9 @@ const MASAR_PLACE_MAP = (() => {
           searchStatus.textContent = `Enter a ${placeType} first.`;
           return;
         }
+        if (searching) return;
 
-        button.disabled = true;
+        searching = true;
         searchResults.replaceChildren();
         searchStatus.textContent = `Searching OpenStreetMap for this ${placeType}…`;
         const requestRevision = revision;
@@ -172,6 +216,7 @@ const MASAR_PLACE_MAP = (() => {
             const label = place.name
               ? `${place.name} — ${place.display_name}`
               : place.display_name;
+            const placeName = place.name || place.display_name.split(",")[0].trim();
             result.textContent = label;
             result.addEventListener("click", (event) => {
               if (window.L) L.DomEvent.stopPropagation(event);
@@ -183,6 +228,9 @@ const MASAR_PLACE_MAP = (() => {
               }
               onSelect({
                 name: label,
+                placeName,
+                fullAddress: place.display_name,
+                subtitle: getPlaceSubtitle(place.address || {}, placeName, place.display_name),
                 lat: Number(place.lat),
                 lon: Number(place.lon)
               });
@@ -193,11 +241,10 @@ const MASAR_PLACE_MAP = (() => {
           console.error(`Could not search OpenStreetMap for the ${placeType}.`, error);
           searchStatus.textContent = `Could not search OpenStreetMap for the ${placeType}. Try again later.`;
         } finally {
-          button.disabled = false;
+          searching = false;
         }
       }
 
-      button.addEventListener("click", searchPlace);
       return {
         invalidate() {
           revision += 1;
@@ -209,7 +256,6 @@ const MASAR_PLACE_MAP = (() => {
 
     destinationSearch = attachPlaceSearch({
       searchInput: input,
-      button: searchButton,
       searchResults: results,
       searchStatus: status,
       placeType: "destination",
@@ -224,7 +270,6 @@ const MASAR_PLACE_MAP = (() => {
     });
     originSearch = attachPlaceSearch({
       searchInput: originInput,
-      button: originSearchButton,
       searchResults: originResults,
       searchStatus: originStatus,
       placeType: "starting point",
@@ -239,16 +284,94 @@ const MASAR_PLACE_MAP = (() => {
 
     const destinationIcon = window.L ? L.divIcon({
       className: "destination-map-marker",
-      html: "<span></span>",
-      iconSize: [26, 26],
-      iconAnchor: [13, 13]
+      html: '<svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#d93025" d="M16 1C7.72 1 1 7.72 1 16c0 10.1 15 23 15 23s15-12.9 15-23C31 7.72 24.28 1 16 1Z"/><path fill="#fff" d="m16 8 7 7-7 7-7-7 7-7Z"/></svg>',
+      iconSize: [32, 40],
+      iconAnchor: [16, 39]
     }) : null;
     const originIcon = window.L ? L.divIcon({
       className: "current-location-marker",
-      html: "<span></span>",
-      iconSize: [24, 24],
-      iconAnchor: [12, 12]
+      html: '<svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#2563eb" d="M16 1C7.72 1 1 7.72 1 16c0 10.1 15 23 15 23s15-12.9 15-23C31 7.72 24.28 1 16 1Z"/><circle cx="16" cy="15" r="7" fill="#fff"/><circle cx="16" cy="15" r="3" fill="#2563eb"/></svg>',
+      iconSize: [32, 40],
+      iconAnchor: [16, 39]
     }) : null;
+
+    function getDeviceLocation() {
+      if (!window.isSecureContext) {
+        return Promise.reject(new Error("Device location requires HTTPS or localhost."));
+      }
+      if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) {
+        return Promise.reject(new Error("Device location is unavailable in this browser."));
+      }
+
+      return new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition((position) => {
+          const lat = Number(position.coords.latitude);
+          const lon = Number(position.coords.longitude);
+          if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+              !Number.isFinite(lon) || lon < -180 || lon > 180) {
+            reject(new Error("The browser returned invalid device coordinates."));
+            return;
+          }
+          resolve({
+            lat,
+            lon,
+            accuracy: Number(position.coords.accuracy) || 0
+          });
+        }, (error) => {
+          if (error.code === 1) {
+            reject(new Error("Location permission was denied. Allow location access in your browser settings."));
+          } else if (error.code === 3) {
+            reject(new Error("Getting your location timed out. Check device location services and try again."));
+          } else {
+            reject(new Error("Your location is unavailable. Check device location services and browser permissions."));
+          }
+        }, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 60000
+        });
+      });
+    }
+
+    function clearNearbyPlaces() {
+      if (nearbyLayer) nearbyLayer.clearLayers();
+    }
+
+    function showNearbyPlaces(places, center, categoryIcon) {
+      if (!map) throw new Error("The nearby-places map is unavailable.");
+      if (!nearbyLayer) nearbyLayer = L.layerGroup().addTo(map);
+      nearbyLayer.clearLayers();
+      const points = [[Number(center.lat), Number(center.lon)]];
+      if (!origin || origin.source !== "gps" || !originMarker) {
+        L.marker(points[0], { icon: originIcon, zIndexOffset: 1000 })
+          .addTo(nearbyLayer)
+          .bindPopup("Your current location");
+      }
+
+      const placeIcon = L.divIcon({
+        className: "nearby-place-map-marker",
+        html: `<span aria-hidden="true">${categoryIcon}</span>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+      places.forEach((place) => {
+        const lat = Number(place.lat);
+        const lon = Number(place.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const placeMarker = L.marker([lat, lon], { icon: placeIcon }).addTo(nearbyLayer);
+        const popup = document.createElement("span");
+        popup.textContent = place.name;
+        placeMarker.bindPopup(popup);
+        points.push([lat, lon]);
+      });
+
+      map.invalidateSize();
+      if (points.length > 1) {
+        map.fitBounds(L.latLngBounds(points).pad(0.18), { maxZoom: 15 });
+      } else {
+        map.setView(points[0], 15);
+      }
+    }
 
     function useCurrentLocation() {
       if (!window.isSecureContext) {
@@ -364,9 +487,15 @@ const MASAR_PLACE_MAP = (() => {
       return {
         getDestination: () => destination,
         getOrigin: () => origin,
+        clearDestination,
+        clearOrigin,
         setDestination,
         setOrigin,
-        searchPlace: destinationSearch.searchPlace
+        getDeviceLocation,
+        clearNearbyPlaces,
+        showNearbyPlaces,
+        searchPlace: destinationSearch.searchPlace,
+        searchOrigin: originSearch.searchPlace
       };
     }
 
@@ -388,9 +517,15 @@ const MASAR_PLACE_MAP = (() => {
     return {
       getDestination: () => destination && input.value === destination.name ? destination : null,
       getOrigin: () => origin,
+      clearDestination,
+      clearOrigin,
       setDestination,
       setOrigin,
-      searchPlace: destinationSearch.searchPlace
+      getDeviceLocation,
+      clearNearbyPlaces,
+      showNearbyPlaces,
+      searchPlace: destinationSearch.searchPlace,
+      searchOrigin: originSearch.searchPlace
     };
   }
 

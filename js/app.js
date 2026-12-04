@@ -78,6 +78,7 @@
   function initPlanner() {
     const destinationInput = document.getElementById("destination-input");
     const placeStatus = document.getElementById("place-status");
+    const originInput = document.getElementById("origin-input");
     const map = MASAR_CAIRO_MAP;
     const placePicker = MASAR_PLACE_MAP.mount({
       onOriginSelected(origin) {
@@ -86,6 +87,134 @@
           : `Starting point selected: ${origin.name}.`;
       }
     });
+    const nearbyCategoryContainer = document.getElementById("nearby-place-categories");
+    const nearbyPlaceStatus = document.getElementById("nearby-place-status");
+    const nearbyPlaceResults = document.getElementById("nearby-place-results");
+    let deviceLocation = null;
+    let deviceLocationRequest = null;
+    let nearbyPlaces = [];
+    let nearbySearchRevision = 0;
+    let nearbySearchController = null;
+
+    function getNearbySearchLocation() {
+      if (deviceLocation) return Promise.resolve(deviceLocation);
+      if (!deviceLocationRequest) {
+        const selectedOrigin = placePicker.getOrigin();
+        const locationPromise = selectedOrigin && selectedOrigin.source === "gps"
+          ? Promise.resolve(selectedOrigin)
+          : placePicker.getDeviceLocation();
+        deviceLocationRequest = locationPromise
+          .then((location) => {
+            deviceLocation = location;
+            return location;
+          })
+          .finally(() => { deviceLocationRequest = null; });
+      }
+      return deviceLocationRequest;
+    }
+
+    function renderNearbyPlaces(places, category) {
+      if (!places.length) {
+        nearbyPlaceStatus.textContent = `No ${category.label.toLowerCase()} found within 5 km.`;
+        nearbyPlaceResults.replaceChildren();
+        return;
+      }
+
+      nearbyPlaceStatus.textContent =
+        `Showing ${places.length} nearby ${category.label.toLowerCase()}. Select one to use it as your destination.`;
+      nearbyPlaceResults.innerHTML = places.map((place, index) => {
+        const distance = place.distanceKm < 1
+          ? `${Math.round(place.distanceKm * 1000)} m away`
+          : `${place.distanceKm.toFixed(1)} km away`;
+        return `
+          <button type="button" class="nearby-place-result" data-nearby-place-index="${index}">
+            <span class="nearby-place-result-icon" aria-hidden="true">${category.icon}</span>
+            <span class="nearby-place-result-copy">
+              <strong>${escapeHtml(place.name)}</strong>
+              <small>${distance}</small>
+            </span>
+            <span class="nearby-place-result-arrow" aria-hidden="true">→</span>
+          </button>
+        `;
+      }).join("");
+      nearbyPlaceResults.querySelectorAll("[data-nearby-place-index]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const place = nearbyPlaces[Number(button.dataset.nearbyPlaceIndex)];
+          if (!place) return;
+          placePicker.setDestination({ ...place, source: "nearby" });
+          placeStatus.textContent = `${place.name} selected as your destination.`;
+        });
+      });
+    }
+
+    async function searchNearbyPlaces(categoryId) {
+      const category = MASAR_NEARBY_PLACES.categories.find((item) => item.id === categoryId);
+      if (!category) return;
+
+      nearbySearchRevision += 1;
+      const requestRevision = nearbySearchRevision;
+      if (nearbySearchController) nearbySearchController.abort();
+      nearbySearchController = new AbortController();
+      const controller = nearbySearchController;
+      nearbyCategoryContainer.querySelectorAll("[data-nearby-category]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.dataset.nearbyCategory === categoryId ? "true" : "false");
+      });
+      nearbyPlaces = [];
+      nearbyPlaceResults.replaceChildren();
+      nearbyPlaceStatus.textContent = `Finding nearby ${category.label.toLowerCase()}…`;
+      placePicker.clearNearbyPlaces();
+
+      try {
+        const center = await getNearbySearchLocation();
+        if (requestRevision !== nearbySearchRevision) return;
+        const places = await MASAR_NEARBY_PLACES.search(categoryId, center, {
+          signal: controller.signal
+        });
+        if (requestRevision !== nearbySearchRevision) return;
+        nearbyPlaces = places;
+        placePicker.showNearbyPlaces(places, center, category.icon);
+        renderNearbyPlaces(places, category);
+      } catch (error) {
+        if (requestRevision !== nearbySearchRevision || error.name === "AbortError") return;
+        console.error(`Could not find nearby ${category.label.toLowerCase()}.`, error);
+        nearbyPlaceStatus.textContent =
+          `Could not find nearby ${category.label.toLowerCase()}: ${error.message || "Try again."}`;
+      } finally {
+        if (requestRevision === nearbySearchRevision) nearbySearchController = null;
+      }
+    }
+
+    nearbyCategoryContainer.querySelectorAll("[data-nearby-category]").forEach((button) => {
+      button.addEventListener("click", () => searchNearbyPlaces(button.dataset.nearbyCategory));
+    });
+
+    document.getElementById("swap-locations-btn").addEventListener("click", () => {
+      const origin = placePicker && placePicker.getOrigin();
+      const destination = placePicker && placePicker.getDestination();
+      if (!origin || !destination) {
+        placeStatus.textContent = "Select both locations before swapping them.";
+        return;
+      }
+      placePicker.setOrigin({
+        name: destination.name,
+        placeName: destination.placeName,
+        fullAddress: destination.fullAddress,
+        subtitle: destination.subtitle,
+        lat: destination.lat,
+        lon: destination.lon
+      });
+      placePicker.setDestination({
+        name: origin.name,
+        placeName: origin.placeName,
+        fullAddress: origin.fullAddress,
+        subtitle: origin.subtitle,
+        lat: origin.lat,
+        lon: origin.lon,
+        source: origin.source
+      });
+      placeStatus.textContent = "";
+    });
+
     document.getElementById("trip-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const origin = placePicker && placePicker.getOrigin();
@@ -114,10 +243,15 @@
         placeStatus.textContent = "No transit stops were found within 2.5 km of both selected locations.";
         return;
       }
+      const originDetails = placeForRouteCard(origin, "Current location");
+      const destinationDetails = placeForRouteCard(selectedPlace || to, to ? to.name : "Destination");
+      const originName = originDetails.name;
+      const destinationName = destinationDetails.name;
       window.location.href = transitRouteUrl(
         pairs,
-        origin.source === "gps" ? "Current location" : origin.name,
-        selectedPlace ? selectedPlace.name : to.name
+        originName,
+        destinationName,
+        { origin: originDetails, destination: destinationDetails }
       );
     });
   }
@@ -151,8 +285,35 @@
     return pairs;
   }
 
-  function transitRouteUrl(pairs, originName, destinationName) {
+  function cleanPlaceName(value) {
+    const text = String(value || "").trim();
+    const nameBeforeAddress = text.split(/\s+[—–]\s+/)[0].trim();
+    return nameBeforeAddress.split(",")[0].trim() || nameBeforeAddress || text;
+  }
+
+  function placeForRouteCard(place, fallbackName) {
+    const placeName = place && typeof place.placeName === "string"
+      ? place.placeName.trim()
+      : "";
+    return {
+      name: placeName || cleanPlaceName((place && place.name) || fallbackName),
+      subtitle: place && typeof place.subtitle === "string" ? place.subtitle.trim() : ""
+    };
+  }
+
+  function transitRouteUrl(pairs, originName, destinationName, placeContext = null) {
     const params = new URLSearchParams({ network: "cairo-transit", originName, destinationName });
+    const hasPlaceSubtitle = placeContext && [placeContext.origin, placeContext.destination]
+      .some((place) => place && place.subtitle);
+    if (hasPlaceSubtitle) {
+      const contextId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      try {
+        sessionStorage.setItem(`masar-journey-display-${contextId}`, JSON.stringify(placeContext));
+        params.set("displayContext", contextId);
+      } catch (error) {
+        console.error("Could not preserve place names for the route results.", error);
+      }
+    }
     Object.entries(pairs).forEach(([mode, pair]) => {
       const from = pair.fromOptions[0];
       const to = pair.toOptions[0];
@@ -178,6 +339,27 @@
       "\"": "&quot;",
       "'": "&#39;"
     })[character]);
+  }
+
+  function getJourneyDisplayContext(params) {
+    const contextId = params.get("displayContext");
+    if (!contextId || !/^[a-zA-Z0-9-]{1,100}$/.test(contextId)) return null;
+    try {
+      const rawContext = sessionStorage.getItem(`masar-journey-display-${contextId}`);
+      if (!rawContext) return null;
+      const context = JSON.parse(rawContext);
+      const normalize = (place, fallbackName) => ({
+        name: typeof place?.name === "string" ? place.name : fallbackName,
+        subtitle: typeof place?.subtitle === "string" ? place.subtitle : ""
+      });
+      return {
+        origin: normalize(context.origin, params.get("originName") || "Current location"),
+        destination: normalize(context.destination, params.get("destinationName") || "your destination")
+      };
+    } catch (error) {
+      console.error("Could not read the temporary route place details.", error);
+      return null;
+    }
   }
 
   function renderCairoMetroJourney(params) {
@@ -232,8 +414,19 @@
 
   function renderCairoTransitJourney(params) {
     const listEl = document.getElementById("routes-list");
-    const originName = params.get("originName") || "Current location";
-    const destinationName = params.get("destinationName") || "your destination";
+    const displayContext = getJourneyDisplayContext(params);
+    const originName = displayContext
+      ? displayContext.origin.name
+      : params.get("originName") || "Current location";
+    const destinationName = displayContext
+      ? displayContext.destination.name
+      : params.get("destinationName") || "your destination";
+    const originDetails = displayContext
+      ? displayContext.origin
+      : { name: originName, subtitle: "" };
+    const destinationDetails = displayContext
+      ? displayContext.destination
+      : { name: destinationName, subtitle: "" };
 
     function readAccessOptions(mode, endpoint, legacyId, legacyWalkingKm) {
       const encoded = params.get(`${endpoint}${mode}Options`);
@@ -288,9 +481,8 @@
       } : null;
     }).filter(Boolean);
 
-    document.getElementById("trip-heading").textContent = "Your transit route options";
-    document.getElementById("trip-subtitle").textContent =
-      `${originName} → ${destinationName}`;
+    document.getElementById("trip-heading").textContent = "Fastest Route Options:";
+    document.getElementById("trip-subtitle").textContent = `${originName} → ${destinationName}`;
     if (!candidates.length) {
       listEl.innerHTML = `
         <div class="card">
@@ -400,49 +592,254 @@
         return `<article class="card"><h2>${heading}</h2><p>No route was found for this preference.</p></article>`;
       }
 
-      const rideModes = new Set(option.journey.legs
-        .filter((leg) => leg.kind === "ride")
-        .map((leg) => leg.mode));
-      const modeLabel = rideModes.has("metro") && rideModes.has("bus")
-        ? "Metro + buses"
-        : rideModes.has("metro") ? "Metro only" : "Bus only";
-      const modeIcons = [...rideModes].map((mode) =>
-        `<img class="route-mode-icon" src="assets/${mode === "metro" ? "metro.svg" : "bus.svg"}" alt="${mode === "metro" ? "Metro train" : "Bus"}" />`
-      ).join("");
-      const walkingTime = (distanceKm) => {
-        const minutes = Math.max(1, Math.round((distanceKm / 4.5) * 60));
-        return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+      const journeyLegs = Array.isArray(option.journey.legs) ? option.journey.legs : [];
+      const isWalkingLeg = (leg) => {
+        const mode = String(leg.mode || "").toLowerCase();
+        return leg.kind === "walk" || mode === "walk" || mode === "walking";
       };
-      const accessInstruction = option.journey.originWalkingKm > 0
-        ? `<li>Walk about ${walkingTime(option.journey.originWalkingKm)} from <strong>${escapeHtml(originName)}</strong> to <strong>${escapeHtml(option.from.name)}</strong>.</li>`
-        : "";
+      const transitLegs = journeyLegs.filter((leg) =>
+        !isWalkingLeg(leg) && (leg.kind === "ride" || leg.mode)
+      );
+      const rideModes = new Set(transitLegs.map((leg) => String(leg.mode || "").toLowerCase()));
+      const hasMetro = [...rideModes].some((mode) => /metro|rail|train/.test(mode));
+      const hasBus = [...rideModes].some((mode) => /bus|shuttle/.test(mode));
+      const modeLabel = hasMetro && hasBus
+        ? "Metro + Bus"
+        : hasMetro ? "Metro only"
+          : hasBus ? "Bus only" : "Walking";
+      const numericValue = (value, fallback = 0) => {
+        const number = Number(value);
+        return Number.isFinite(number) && number >= 0 ? number : fallback;
+      };
+      const estimatedMinutes = numericValue(
+        option.journey.totalDurationMinutes,
+        numericValue(
+          option.journey.durationMinutes,
+          numericValue(option.journey.estimatedMinutes, totalEstimatedMinutes(option))
+        )
+      );
+      const stopCount = numericValue(option.journey.stopCount);
+      const walkingKm = numericValue(option.journey.walkingKm,
+        numericValue(option.journey.originWalkingKm) +
+        numericValue(option.journey.destinationWalkingKm) +
+        journeyLegs
+          .filter(isWalkingLeg)
+          .reduce((total, leg) => total + numericValue(leg.distanceKm || leg.distance_km), 0)
+      );
+      const walkingMinutes = numericValue(
+        option.journey.totalWalkingMinutes,
+        numericValue(option.journey.walkingMinutes,
+          walkingKm > 0 ? Math.max(1, Math.round((walkingKm / 4.5) * 60)) : 0
+        )
+      );
+      const walkingDuration = (distanceKm) =>
+        Math.max(1, Math.round((numericValue(distanceKm) / 4.5) * 60));
+      const roundedMinutes = Math.round(estimatedMinutes);
+      const hours = Math.floor(roundedMinutes / 60);
+      const remainingMinutes = roundedMinutes % 60;
+      const estimatedTimeLabel = estimatedMinutes > 60
+        ? `${hours} ${hours === 1 ? "hour" : "hours"}${remainingMinutes
+          ? ` ${remainingMinutes} ${remainingMinutes === 1 ? "minute" : "minutes"}`
+          : ""}`
+        : `${roundedMinutes} min`;
+      const legWalkingDuration = (leg) => numericValue(
+        leg.durationMinutes,
+        numericValue(leg.duration_minutes,
+          numericValue(leg.walkingMinutes,
+            numericValue(leg.estimatedMinutes,
+              walkingDuration(leg.durationKm || leg.distanceKm || leg.distance_km)
+            )
+          )
+        )
+      );
+      const pluralize = (count, singular, plural = `${singular}s`) =>
+        `${count} ${count === 1 ? singular : plural}`;
+      const timeline = [`
+        <li class="route-timeline-item route-timeline-origin">
+          <span class="route-timeline-marker" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z"/><circle cx="12" cy="9" r="2.2"/></svg>
+          </span>
+          <div class="route-timeline-content">
+            <span class="route-step-kicker">START</span>
+            <strong>${escapeHtml(originName)}</strong>
+            ${originDetails.subtitle ? `<small>${escapeHtml(originDetails.subtitle)}</small>` : ""}
+          </div>
+        </li>
+      `];
       let previousRide = null;
-      const legs = option.journey.legs.map((leg) => {
-        if (leg.kind === "walk") {
-          const start = MASAR_CAIRO_MAP.getTransitStop(leg.fromId);
-          const end = MASAR_CAIRO_MAP.getTransitStop(leg.toId);
-          return `<li>Walk about ${walkingTime(leg.distanceKm)} from <strong>${escapeHtml(start.name)}</strong> to <strong>${escapeHtml(end.name)}</strong>.</li>`;
-        }
+      if (numericValue(option.journey.originWalkingKm) > 0) {
+        const startName = option.from.name || "Nearby stop";
+        const duration = walkingDuration(option.journey.originWalkingKm);
+        timeline.push(`
+          <li class="route-timeline-item is-walk">
+            <span class="route-timeline-marker route-walk-marker" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="14.5" cy="4.5" r="2"/><path d="m12 8-3 4 3 2 1 5m-4-7-3 4m7-5 4 2m-5-3 3-3"/></svg>
+            </span>
+            <div class="route-timeline-content">
+              <div class="route-step-heading">
+                <span class="route-step-label">Walk ~${duration} min</span>
+                <span class="route-step-kicker">WALK</span>
+              </div>
+              <p>From <strong>${escapeHtml(originName)}</strong> to <strong>${escapeHtml(startName)}</strong></p>
+            </div>
+          </li>
+        `);
+      }
 
+      journeyLegs.forEach((leg) => {
+        const mode = String(leg.mode || "").toLowerCase();
+        const isWalking = isWalkingLeg(leg);
         const start = MASAR_CAIRO_MAP.getTransitStop(leg.fromId);
         const end = MASAR_CAIRO_MAP.getTransitStop(leg.toId);
-        const route = leg.mode === "metro"
-          ? MASAR_CAIRO_MAP.lineById.get(leg.routeId)
-          : CAIRO_BUS_DATA.routes.find((item) => item.id === leg.routeId);
-        const routeLabel = leg.mode === "metro"
-          ? `${route.id} — ${route.name}`
-          : `${route.name}${route.longName ? ` — ${route.longName}` : ""} (${route.agency})`;
+        const startName = (start && start.name) || leg.fromName || "Previous stop";
+        const endName = (end && end.name) || leg.toName || "Next stop";
+        if (isWalking) {
+          const duration = legWalkingDuration(leg);
+          timeline.push(`
+            <li class="route-timeline-item is-walk">
+              <span class="route-timeline-marker route-walk-marker" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="14.5" cy="4.5" r="2"/><path d="m12 8-3 4 3 2 1 5m-4-7-3 4m7-5 4 2m-5-3 3-3"/></svg>
+              </span>
+              <div class="route-timeline-content">
+                <div class="route-step-heading">
+                  <span class="route-step-label">Walk ~${duration} min</span>
+                  <span class="route-step-kicker">WALK</span>
+                </div>
+                <p>From <strong>${escapeHtml(startName)}</strong> to <strong>${escapeHtml(endName)}</strong></p>
+              </div>
+            </li>
+          `);
+          return;
+        }
+
+        const isMetro = /metro|rail|train/.test(mode);
+        const routeIdValue = leg.routeId || leg.route_id ||
+          (leg.route && (leg.route.id || leg.route.route_id));
+        const route = leg.route && typeof leg.route === "object"
+          ? leg.route
+          : isMetro
+            ? MASAR_CAIRO_MAP.lineById.get(routeIdValue)
+            : CAIRO_BUS_DATA.routes.find((item) => item.id === routeIdValue);
+        const routeName = leg.lineName || leg.line_name || leg.routeName ||
+          (route && (route.name || route.shortName || route.short_name)) ||
+          (isMetro ? "Metro line" : mode ? mode.toUpperCase() : "Transit");
+        const routeDescription = leg.longName || leg.long_name || leg.description ||
+          (route && (route.longName || route.long_name || route.description)) || "";
+        const vehicleDetails = [
+          ...(Array.isArray(leg.vehicleDetails) ? leg.vehicleDetails : []),
+          ...(Array.isArray(route && route.vehicleDetails) ? route.vehicleDetails : []),
+          leg.vehicleType,
+          leg.vehicle_type,
+          leg.vehicle,
+          leg.vehicleInfo,
+          leg.vehicle_info,
+          leg.agency && /bus|microbus|plate|paratransit|vehicle/i.test(leg.agency)
+            ? leg.agency
+            : "",
+          leg.plate && `Plate ${leg.plate}`,
+          leg.plateNumber && `Plate ${leg.plateNumber}`,
+          leg.plate_number && `Plate ${leg.plate_number}`,
+          leg.plateDetails,
+          leg.plate_details,
+          leg.plateColor && `${leg.plateColor} plate`,
+          leg.plate_color && `${leg.plate_color} plate`,
+          route && route.vehicleType,
+          route && route.vehicle_type,
+          route && route.vehicle,
+          route && route.plate && `Plate ${route.plate}`,
+          route && route.plate_color && `${route.plate_color} plate`,
+          route && route.agency && /bus|microbus|plate|paratransit|vehicle/i.test(route.agency)
+            ? route.agency
+            : ""
+        ].filter((detail, index, details) =>
+          typeof detail === "string" && detail.trim() &&
+          details.findIndex((value) => String(value).trim() === detail.trim()) === index
+        );
+        const serviceType = vehicleDetails.some((detail) => /microbus/i.test(detail))
+          || /microbus/i.test(routeName) || mode === "microbus"
+          ? "Microbus"
+          : mode === "minibus" ? "Minibus" : isMetro ? "Metro" : "Bus";
         const transfer = previousRide &&
-          (previousRide.mode !== leg.mode || previousRide.routeId !== leg.routeId)
-          ? `<li class="metro-transfer-instruction">Change at <strong>${escapeHtml(start.name)}</strong>.</li>`
-          : "";
+          (previousRide.mode !== leg.mode ||
+            (previousRide.routeId || previousRide.route?.id) !== routeIdValue);
+        if (transfer) {
+          timeline.push(`
+            <li class="route-timeline-item is-transfer">
+              <span class="route-timeline-marker" aria-hidden="true">↔</span>
+              <div class="route-timeline-content">
+                <span class="route-step-kicker">TRANSFER</span>
+                <p>Change at <strong>${escapeHtml(startName)}</strong></p>
+              </div>
+            </li>
+          `);
+        }
         previousRide = leg;
-        return `${transfer}<li>Take ${leg.mode === "metro" ? "the Metro" : "bus"} <strong>${escapeHtml(routeLabel)}</strong> from ${escapeHtml(start.name)} to ${escapeHtml(end.name)}.</li>`;
+        const routeCode = leg.routeCode || leg.routeShortName ||
+          (route && (route.shortName || route.short_name)) ||
+          (isMetro && routeIdValue ? routeIdValue : "");
+        const routeBadge = routeCode
+          ? `<span class="route-line-code">${escapeHtml(routeCode)}</span>`
+          : "";
+        const serviceBadges = vehicleDetails.map((detail) =>
+          `<span class="route-service-badge">${escapeHtml(detail)}</span>`
+        ).join("");
+        const legDuration = Number(leg.durationMinutes || leg.estimatedMinutes);
+        const durationBadge = Number.isFinite(legDuration) && legDuration > 0
+          ? `<span class="route-step-duration">~${Math.round(legDuration)} min</span>`
+          : "";
+        timeline.push(`
+          <li class="route-timeline-item is-transit">
+            <span class="route-timeline-marker route-transit-marker" aria-hidden="true">
+              <img src="assets/${isMetro ? "metro.svg" : "bus.svg"}" alt="" />
+            </span>
+            <div class="route-timeline-content">
+              <div class="route-step-heading">
+                <span class="route-transit-badge">${escapeHtml(serviceType)}</span>
+                ${durationBadge}
+              </div>
+              <div class="route-transit-title">
+                <strong>${escapeHtml(routeName)}</strong>
+                ${routeBadge}
+              </div>
+              ${routeDescription ? `<p class="route-transit-description">${escapeHtml(routeDescription)}</p>` : ""}
+              ${serviceBadges ? `<div class="route-service-details">${serviceBadges}</div>` : ""}
+              <div class="route-step-stops">
+                <div><span>BOARD</span><strong>${escapeHtml(startName)}</strong></div>
+                <div><span>ALIGHT</span><strong>${escapeHtml(endName)}</strong></div>
+              </div>
+            </div>
+          </li>
+        `);
       });
-      const destinationInstruction = option.journey.destinationWalkingKm > 0
-        ? `<li>From <strong>${escapeHtml(option.to.name)}</strong>, walk about ${walkingTime(option.journey.destinationWalkingKm)} to <strong>${escapeHtml(destinationName)}</strong>.</li>`
-        : `<li>Arrive at <strong>${escapeHtml(option.to.name)}</strong>, near ${escapeHtml(destinationName)}.</li>`;
-      const estimatedMinutes = totalEstimatedMinutes(option);
+      if (numericValue(option.journey.destinationWalkingKm) > 0) {
+        const duration = walkingDuration(option.journey.destinationWalkingKm);
+        timeline.push(`
+          <li class="route-timeline-item is-walk">
+            <span class="route-timeline-marker route-walk-marker" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="14.5" cy="4.5" r="2"/><path d="m12 8-3 4 3 2 1 5m-4-7-3 4m7-5 4 2m-5-3 3-3"/></svg>
+            </span>
+            <div class="route-timeline-content">
+              <div class="route-step-heading">
+                <span class="route-step-label">Walk ~${duration} min</span>
+                <span class="route-step-kicker">WALK</span>
+              </div>
+              <p>From <strong>${escapeHtml(option.to.name)}</strong> to <strong>${escapeHtml(destinationName)}</strong></p>
+            </div>
+          </li>
+        `);
+      }
+      timeline.push(`
+        <li class="route-timeline-item route-timeline-arrival">
+          <span class="route-timeline-marker" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z"/><path d="m9 9 2 2 4-4"/></svg>
+          </span>
+          <div class="route-timeline-content">
+            <span class="route-step-kicker">ARRIVE</span>
+            <strong>${escapeHtml(destinationName)}</strong>
+            ${destinationDetails.subtitle ? `<small>${escapeHtml(destinationDetails.subtitle)}</small>` : ""}
+          </div>
+        </li>
+      `);
       const routeParams = new URLSearchParams({
         network: "cairo-transit",
         [`from${option.mode}Id`]: option.from.id,
@@ -462,28 +859,47 @@
           : "";
 
       return `
-        <article class="card">
-          <div class="route-top">
-            <div>
-              <h2>${heading}</h2>
-              <p class="route-mode-label"><span class="route-mode-icons">${modeIcons}</span><strong>${modeLabel}</strong> · ${escapeHtml(originName)} → ${escapeHtml(destinationName)}</p>
-              ${advice ? `<p class="route-insight">${advice}</p>` : ""}
+        <article class="card route-result-card">
+          <div class="route-result-header">
+            <div class="route-result-eyebrow">
+              <h2 class="route-result-rank">${escapeHtml(heading.toUpperCase())}</h2>
+              <span class="route-mode-pill">${escapeHtml(modeLabel)}</span>
             </div>
-            <div class="route-time-save">
-              <div class="route-duration">≈ ${Math.round(estimatedMinutes)} min</div>
-              <button type="button" class="btn btn-secondary btn-small save-trip-btn"
-                      data-route-data="${escapeHtml(routeData)}">Save trip</button>
+            <div class="route-location-summary">
+              <div class="route-place-summary">
+                <span>FROM</span>
+                <strong>${escapeHtml(originName)}</strong>
+                ${originDetails.subtitle ? `<small>${escapeHtml(originDetails.subtitle)}</small>` : ""}
+              </div>
+              <span class="route-place-arrow" aria-hidden="true">→</span>
+              <div class="route-place-summary">
+                <span>TO</span>
+                <strong>${escapeHtml(destinationName)}</strong>
+                ${destinationDetails.subtitle ? `<small>${escapeHtml(destinationDetails.subtitle)}</small>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="route-hero-row">
+            <div class="route-hero-duration">
+              <strong>${estimatedTimeLabel}</strong>
+            </div>
+            <div class="route-save-wrap">
+              <button type="button" class="btn btn-secondary save-trip-btn"
+                      aria-pressed="false" aria-label="Save trip"
+                      data-route-data="${escapeHtml(routeData)}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-4-6 4V4.75Z"/></svg>
+                <span class="save-trip-label">Save trip</span>
+              </button>
               <span class="save-trip-status muted" aria-live="polite"></span>
             </div>
           </div>
           <div class="route-meta">
-            <span class="pill">${option.journey.stopCount} ${option.journey.stopCount === 1 ? "stop" : "stops"}</span>
-            <span class="pill">${option.journey.transfers} ${option.journey.transfers === 1 ? "transfer" : "transfers"}</span>
+            <span class="route-stat-pill">${pluralize(stopCount, "stop")}</span>
+            <span class="route-stat-pill">${walkingMinutes} min walk</span>
           </div>
-          <ol class="legs-list">
-            ${accessInstruction}
-            ${legs.join("")}
-            ${destinationInstruction}
+          ${advice ? `<p class="route-insight">${escapeHtml(advice)}</p>` : ""}
+          <ol class="route-timeline">
+            ${timeline.join("")}
           </ol>
         </article>`;
     }
@@ -507,7 +923,10 @@
           });
           listEl.querySelectorAll(".save-trip-btn").forEach((matchingButton) => {
             if (matchingButton.dataset.routeData === button.dataset.routeData) {
-              matchingButton.textContent = saved ? "Remove saved trip" : "Save trip";
+              matchingButton.setAttribute("aria-pressed", saved ? "true" : "false");
+              matchingButton.setAttribute("aria-label", saved ? "Remove saved trip" : "Save trip");
+              matchingButton.classList.toggle("is-saved", saved);
+              matchingButton.querySelector(".save-trip-label").textContent = saved ? "Saved" : "Save trip";
             }
           });
           status.textContent = saved ? "Saved to your Saved tab." : "Trip removed from Saved.";
@@ -519,6 +938,133 @@
         }
       });
     });
+    const mapElement = document.getElementById("journey-map");
+    const mapOption = fastest || fewestTransfers;
+    if (mapElement && mapOption && window.L) {
+      const routeMap = L.map(mapElement).setView([30.0444, 31.2357], 11);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      }).addTo(routeMap);
+      const journeyLegs = mapOption.journey.legs;
+      const routeStops = journeyLegs.flatMap((leg) =>
+        leg.stopIds || [leg.fromId, leg.toId]
+      )
+        .map((stopId) => MASAR_CAIRO_MAP.getTransitStop(stopId))
+        .filter((stop) => stop && Number.isFinite(Number(stop.lat)) && Number.isFinite(Number(stop.lon)));
+      const uniqueStops = [...new Map(routeStops.map((stop) => [stop.id, stop])).values()];
+      if (uniqueStops.length) {
+        const boundsPoints = uniqueStops.map((stop) => [Number(stop.lat), Number(stop.lon)]);
+        const busLegs = journeyLegs.filter((leg) => leg.kind === "ride" && leg.mode === "bus");
+        const fallbackLayers = new Map();
+        journeyLegs.forEach((leg) => {
+          const path = (leg.stopIds || [leg.fromId, leg.toId])
+            .map((stopId) => MASAR_CAIRO_MAP.getTransitStop(stopId))
+            .filter(Boolean)
+            .map((stop) => [Number(stop.lat), Number(stop.lon)]);
+          if (path.length < 2) return;
+          if (leg.kind === "walk") {
+            L.polyline(path, {
+              color: "#748397",
+              weight: 3,
+              opacity: 0.8,
+              dashArray: "5 7"
+            }).addTo(routeMap);
+          } else if (leg.mode === "metro") {
+            L.polyline(path, { color: "#7664c8", weight: 5, opacity: 0.9 }).addTo(routeMap);
+          } else {
+            fallbackLayers.set(leg, L.polyline(path, {
+              color: "#d18b35",
+              weight: 4,
+              opacity: 0.65,
+              dashArray: "4 7"
+            }).addTo(routeMap));
+          }
+        });
+        const start = MASAR_CAIRO_MAP.getTransitStop(mapOption.journey.startStopId);
+        const end = MASAR_CAIRO_MAP.getTransitStop(mapOption.journey.endStopId);
+        uniqueStops.forEach((stop) => {
+          const isStart = start && stop.id === start.id;
+          const isEnd = end && stop.id === end.id;
+          const marker = L.circleMarker([Number(stop.lat), Number(stop.lon)], {
+            radius: isStart || isEnd ? 7 : 4,
+            color: "#fff",
+            weight: 2,
+            fillColor: isStart ? "#155e9a" : isEnd ? "#c24b3b" : "#3889bd",
+            fillOpacity: 1
+          }).addTo(routeMap);
+          marker.bindPopup(`${isStart ? "Starting stop: " : isEnd ? "Destination stop: " : ""}${escapeHtml(stop.name)}`);
+        });
+        routeMap.fitBounds(L.latLngBounds(boundsPoints).pad(0.18), { maxZoom: 14 });
+
+        async function addRoadPath(leg) {
+          const stops = (leg.stopIds || [leg.fromId, leg.toId])
+            .map((stopId) => MASAR_CAIRO_MAP.getTransitStop(stopId))
+            .filter(Boolean);
+          if (stops.length < 2) throw new Error("Bus route is missing mapped stops.");
+
+          const maxWaypoints = 75;
+          let fromIndex = 0;
+          let roadCoordinates = [];
+          while (fromIndex < stops.length - 1) {
+            const toIndex = Math.min(fromIndex + maxWaypoints - 1, stops.length - 1);
+            const waypoints = stops.slice(fromIndex, toIndex + 1);
+            const coordinateString = waypoints
+              .map((stop) => `${Number(stop.lon).toFixed(6)},${Number(stop.lat).toFixed(6)}`)
+              .join(";");
+            const url = `https://router.project-osrm.org/route/v1/driving/${coordinateString}?overview=full&steps=true&geometries=geojson&alternatives=false`;
+            const controller = new AbortController();
+            const timeout = window.setTimeout(() => controller.abort(), 15000);
+            try {
+              const response = await fetch(url, { signal: controller.signal });
+              if (!response.ok) throw new Error(`Road routing returned ${response.status}.`);
+              const data = await response.json();
+              const route = data.routes && data.routes[0];
+              if (data.code !== "Ok" || !route || !route.geometry || !route.geometry.coordinates) {
+                throw new Error(data.message || "No road route was returned.");
+              }
+              if (route.geometry.coordinates.length < 2) {
+                throw new Error("Road routing returned invalid geometry.");
+              }
+              roadCoordinates = roadCoordinates.concat(
+                route.geometry.coordinates.slice(roadCoordinates.length ? 1 : 0)
+              );
+              fromIndex = toIndex;
+            } finally {
+              window.clearTimeout(timeout);
+            }
+          }
+
+          if (roadCoordinates.length < 2 ||
+              roadCoordinates.some((coordinate) =>
+                !Array.isArray(coordinate) || coordinate.length < 2 ||
+                !Number.isFinite(Number(coordinate[0])) || Math.abs(Number(coordinate[0])) > 180 ||
+                !Number.isFinite(Number(coordinate[1])) || Math.abs(Number(coordinate[1])) > 90
+              )) {
+            throw new Error("Road routing returned invalid geometry.");
+          }
+          const path = roadCoordinates.map(([longitude, latitude]) => [latitude, longitude]);
+          const fallback = fallbackLayers.get(leg);
+          if (fallback) routeMap.removeLayer(fallback);
+          L.polyline(path, { color: "#1681bd", weight: 5, opacity: 0.95 }).addTo(routeMap);
+          boundsPoints.push(...path);
+        }
+
+        (async () => {
+          for (const leg of busLegs) {
+            try {
+              await addRoadPath(leg);
+            } catch (error) {
+              console.error("Could not load the road path for a bus leg.", error);
+            }
+          }
+
+          if (boundsPoints.length > uniqueStops.length) {
+            routeMap.fitBounds(L.latLngBounds(boundsPoints).pad(0.18), { maxZoom: 14 });
+          }
+        })();
+      }
+    }
     MASAR_STORAGE.getSavedTrips().then((saved) => {
       listEl.querySelectorAll(".save-trip-btn").forEach((button) => {
         const isSaved = saved.some((trip) =>
@@ -526,13 +1072,13 @@
           trip.destination === destinationName &&
           trip.route_data === button.dataset.routeData
         );
-        if (isSaved) button.textContent = "Remove saved trip";
+        button.setAttribute("aria-pressed", isSaved ? "true" : "false");
+        button.setAttribute("aria-label", isSaved ? "Remove saved trip" : "Save trip");
+        button.classList.toggle("is-saved", isSaved);
+        button.querySelector(".save-trip-label").textContent = isSaved ? "Saved" : "Save trip";
       });
     }).catch((error) => {
       console.error("Could not check saved trip status.", error);
-      listEl.querySelectorAll(".save-trip-status").forEach((status) => {
-        status.textContent = "Save status unavailable.";
-      });
     });
   }
 
@@ -563,6 +1109,14 @@
     const endSelect = document.getElementById("metro-end-station");
     const routeStatus = document.getElementById("metro-route-status");
     const routeSummary = document.getElementById("metro-route-summary");
+    const stationSearchForm = document.getElementById("metro-station-search");
+    const stationSearchInput = document.getElementById("metro-station-query");
+    const stationOptions = document.getElementById("metro-station-options");
+    CAIRO_METRO_DATA.stations.forEach((station) => {
+      const option = document.createElement("option");
+      option.value = station.name;
+      stationOptions.appendChild(option);
+    });
     [startSelect, endSelect].forEach((select) => {
       const placeholder = document.createElement("option");
       placeholder.value = "";
@@ -586,6 +1140,39 @@
       });
     });
     const metroMap = MASAR_CAIRO_MAP.mount();
+    stationSearchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const query = stationSearchInput.value.trim().toLocaleLowerCase();
+      if (!query) return;
+      const candidates = CAIRO_METRO_DATA.stations.filter((station) =>
+        station.name.toLocaleLowerCase().includes(query) ||
+        (station.nameAr && station.nameAr.toLocaleLowerCase().includes(query))
+      );
+      const exactMatches = candidates.filter((station) =>
+        station.name.toLocaleLowerCase() === query ||
+        (station.nameAr && station.nameAr.toLocaleLowerCase() === query)
+      );
+      const matches = exactMatches.length ? exactMatches : candidates;
+      if (matches.length !== 1) {
+        document.getElementById("map-status").textContent = matches.length
+          ? "Choose a specific station from the suggestions."
+          : `No Metro station found for "${stationSearchInput.value.trim()}".`;
+        return;
+      }
+      startSelect.selectedIndex = 0;
+      endSelect.selectedIndex = 0;
+      routeStatus.textContent = "";
+      routeSummary.hidden = true;
+      metroMap.showStationLines(matches[0].id);
+    });
+    document.getElementById("map-reset").addEventListener("click", () => {
+      stationSearchInput.value = "";
+      startSelect.selectedIndex = 0;
+      endSelect.selectedIndex = 0;
+      routeStatus.textContent = "";
+      routeSummary.hidden = true;
+      metroMap.reset();
+    });
     document.getElementById("metro-route-form").addEventListener("submit", (event) => {
       event.preventDefault();
       if (!startSelect.value || !endSelect.value) {
@@ -604,17 +1191,18 @@
         return;
       }
       metroMap.showJourney(journey);
+      stationSearchInput.value = "";
       const stops = Math.max(0, journey.stationIds.length - 1);
       const minutes = Math.round(stops * 1.5);
-      routeStatus.textContent = `${stops} stops · ${journey.transfers} ${journey.transfers === 1 ? "transfer" : "transfers"} · about ${minutes} minutes`;
-      routeSummary.innerHTML = `<li><strong>${stops} stops · about ${minutes} minutes</strong></li>` + journey.segments.map((segment, index) => {
+      routeStatus.textContent = "";
+      routeSummary.innerHTML = `<li class="metro-summary-overview"><strong>${stops} ${stops === 1 ? "stop" : "stops"}</strong><span> · ${journey.transfers} ${journey.transfers === 1 ? "transfer" : "transfers"} · about ${minutes} min</span></li>` + journey.segments.map((segment, index) => {
         const line = CAIRO_METRO_DATA.lines.find((item) => item.id === segment.lineId);
         const from = MASAR_CAIRO_MAP.getTransitStop(segment.fromId);
         const to = MASAR_CAIRO_MAP.getTransitStop(segment.toId);
         const transfer = index > 0
-          ? `<li class="metro-transfer-instruction">Change lines at <strong>${escapeHtml(from.name)}</strong>.</li>`
+          ? `<li class="metro-transfer-instruction"><span class="metro-step-icon" aria-hidden="true">↗</span><span>Change trains at <strong>${escapeHtml(from.name)}</strong></span></li>`
           : "";
-        return `${transfer}<li>Take ${escapeHtml(MASAR_CAIRO_MAP.getLineLabel(line))} from <strong>${escapeHtml(from.name)}</strong> to <strong>${escapeHtml(to.name)}</strong>.</li>`;
+        return `${transfer}<li class="metro-itinerary-step"><span class="metro-step-icon" aria-hidden="true">${escapeHtml(segment.lineId)}</span><span class="metro-step-copy"><small>Metro · ${escapeHtml(segment.lineId)}</small><strong>Board at ${escapeHtml(from.name)}</strong><span>${segment.stops} ${segment.stops === 1 ? "stop" : "stops"} · Alight at ${escapeHtml(to.name)}</span></span></li>`;
       }).join("");
       routeSummary.hidden = false;
     });
@@ -659,16 +1247,31 @@
       listEl.innerHTML = saved
         .map(
           (t) => `
-          <article class="card route-top">
-            <div>
-              <strong>${escapeHtml(t.origin)}</strong> → <strong>${escapeHtml(t.destination)}</strong>
+          <article class="card saved-trip-card">
+            <div class="saved-trip-heading">
+              <span class="saved-trip-star" aria-hidden="true">★</span>
+              <div>
+                <h2>${escapeHtml(t.label || `${t.origin} → ${t.destination}`)}</h2>
+                <p class="muted">${escapeHtml(t.origin)} → ${escapeHtml(t.destination)}</p>
+              </div>
             </div>
-            <div style="display:flex;gap:8px;">
+            <div class="saved-trip-actions">
               <a class="btn btn-primary btn-small"
                  href="${t.route_data ? `journey.html?${escapeHtml(t.route_data)}` : `journey.html?from=${encodeURIComponent(t.origin)}&to=${encodeURIComponent(t.destination)}`}">
                 View routes
               </a>
+              <details class="saved-trip-edit">
+                <summary class="btn btn-secondary btn-small">Edit name</summary>
+                <form class="edit-saved-trip-form" data-trip-id="${Number(t.id)}">
+                  <label for="trip-label-${Number(t.id)}">Trip name</label>
+                  <input id="trip-label-${Number(t.id)}" name="label" maxlength="100"
+                         value="${escapeHtml(t.label || "")}" placeholder="e.g. Morning commute" />
+                  <button type="submit" class="btn btn-secondary btn-small">Save name</button>
+                  <span class="edit-trip-status muted" aria-live="polite"></span>
+                </form>
+              </details>
               <button type="button" class="btn btn-secondary btn-small remove-btn"
+                      data-trip-id="${Number(t.id)}"
                       data-origin="${escapeHtml(t.origin)}" data-destination="${escapeHtml(t.destination)}"
                       data-route-data="${escapeHtml(t.route_data || "")}">
                 Remove
@@ -678,6 +1281,23 @@
         `
         )
         .join("");
+
+      listEl.querySelectorAll(".edit-saved-trip-form").forEach((form) => {
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const submit = form.querySelector('button[type="submit"]');
+          const status = form.querySelector(".edit-trip-status");
+          submit.disabled = true;
+          try {
+            await MASAR_STORAGE.updateSavedTrip(Number(form.dataset.tripId), form.elements.label.value);
+            await renderSaved();
+          } catch (error) {
+            console.error("Could not update saved trip name.", error);
+            status.textContent = error.message || "Could not update name. Please try again.";
+            submit.disabled = false;
+          }
+        });
+      });
 
       listEl.querySelectorAll(".remove-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {

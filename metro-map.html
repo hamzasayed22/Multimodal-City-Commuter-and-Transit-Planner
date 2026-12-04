@@ -3,61 +3,75 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cairo Metro Map — Masar</title>
+  <title>Cairo Metro Network — Masar</title>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/pages.css?v=metro-lrt-southbound-3" />
+  <link rel="stylesheet" href="css/pages.css?v=metro-map-zoom-1" />
 </head>
 <body data-page="metro-map">
   <div id="navbar"></div>
 
   <main class="container">
-    <div class="page-header">
-      <div>
-        <h1>Cairo Metro map</h1>
-        <p class="muted">Select stations from the list or directly on the map, then highlight your route.</p>
-      </div>
-    </div>
+    <section class="metro-map-layout" aria-label="Cairo Metro route planner and map">
+      <aside class="card metro-route-panel">
+        <header class="metro-panel-header">
+          <a class="metro-back-link" href="index.html" aria-label="Back to Masar home">←</a>
+          <h1>Cairo Metro Network.</h1>
+        </header>
+        <form id="metro-route-form" class="metro-route-form">
+          <label>
+            <span>Starting station</span>
+            <select id="metro-start-station" required></select>
+          </label>
+          <label>
+            <span>Destination</span>
+            <select id="metro-end-station" required></select>
+          </label>
+          <p id="metro-route-status" class="muted status-message" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Show route</button>
+        </form>
+        <ol id="metro-route-summary" class="legs-list metro-itinerary" hidden></ol>
+      </aside>
 
-    <form id="metro-route-form" class="card metro-route-form">
-      <label>
-        Starting station
-        <select id="metro-start-station" required></select>
-      </label>
-      <label>
-        Destination station
-        <select id="metro-end-station" required></select>
-      </label>
-      <p id="metro-route-status" class="muted status-message" aria-live="polite"></p>
-      <button type="submit" class="btn btn-primary">Highlight route</button>
-    </form>
-
-    <section class="card map-card" aria-label="Interactive Cairo Metro map">
-      <div class="metro-legend" id="metro-legend" aria-label="Metro line legend"></div>
-      <div class="metro-route-legend" aria-label="Route station legend">
-        <span><i class="route-station-key"></i> Selected route</span>
-        <span><i class="transfer-station-key"></i> Change lines here</span>
-      </div>
-      <div class="map-canvas">
-        <div class="map-controls map-controls-overlay" role="group" aria-label="Map controls">
-          <button type="button" id="map-zoom-in" class="btn btn-secondary" aria-label="Zoom in">+</button>
-          <button type="button" id="map-zoom-out" class="btn btn-secondary" aria-label="Zoom out">−</button>
-          <button type="button" id="map-reset" class="btn btn-secondary">Reset</button>
+      <div class="card map-card" aria-label="Interactive Cairo Metro map">
+        <div class="map-canvas">
+          <div class="metro-map-tools">
+            <form id="metro-station-search" class="metro-station-search" role="search">
+              <input id="metro-station-query" type="search" list="metro-station-options"
+                     placeholder="Find a Metro station" aria-label="Find a Metro station" autocomplete="off" />
+              <datalist id="metro-station-options"></datalist>
+              <button type="submit" class="metro-search-button" aria-label="Search stations">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.3"></circle>
+                  <path d="m15.5 15.5 4.2 4.2"></path>
+                </svg>
+              </button>
+            </form>
+            <button type="button" id="map-reset" class="metro-reset-button">Reset</button>
+          </div>
+          <div class="metro-zoom-controls" role="group" aria-label="Metro map zoom">
+            <button type="button" id="map-zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="map-zoom-out" aria-label="Zoom out">−</button>
+          </div>
+          <svg id="cairo-map" viewBox="0 0 760 1200" role="img"
+               aria-label="Interactive map of Cairo Metro lines and stations"
+               preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="metro-line-key" role="group" aria-label="Metro line colors">
+            <span class="metro-line-key-item"><span class="metro-line-key-icon line-m1" aria-hidden="true"></span>M1 · Line 1</span>
+            <span class="metro-line-key-item"><span class="metro-line-key-icon line-m2" aria-hidden="true"></span>M2 · Line 2</span>
+            <span class="metro-line-key-item"><span class="metro-line-key-icon line-m3" aria-hidden="true"></span>M3 · Line 3</span>
+            <span class="metro-line-key-item"><span class="metro-line-key-icon line-lrt" aria-hidden="true"></span>LRT</span>
+          </div>
         </div>
-        <svg id="cairo-map" viewBox="0 0 760 1200" role="img"
-             aria-label="Interactive map of Cairo Metro lines and stations"
-             preserveAspectRatio="xMidYMid meet"></svg>
+        <p id="map-status" class="muted status-message metro-map-status" aria-live="polite"></p>
       </div>
-      <p id="map-status" class="muted status-message" aria-live="polite"></p>
-      <ol id="metro-route-summary" class="legs-list" hidden></ol>
-      <p class="map-data-note">Station names are shown on the map. Diamond markers are interchanges; the highlighted route and yellow diamonds show your trip and line changes. Tap a line in the legend to jump to it (the Central Capital LRT runs east past Adly Mansour).</p>
     </section>
   </main>
 
   <script src="js/cairo-metro-data.js?v=cairo-transit-lrt-2"></script>
   <script src="js/cairo-bus-data.js?v=cairo-transit-tfc-2025"></script>
-  <script src="js/cairo-map.js?v=metro-lrt-southbound-3"></script>
+  <script src="js/cairo-map.js?v=metro-map-zoom-1"></script>
   <script src="js/storage.js?v=saved-route-data"></script>
   <script src="js/ui.js?v=metro-map-nav"></script>
-  <script src="js/app.js?v=manual-origin-metro-controls-2"></script>
+  <script src="js/app.js?v=metro-route-summary-once-5"></script>
 </body>
 </html>

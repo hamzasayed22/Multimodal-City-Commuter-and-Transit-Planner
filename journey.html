@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Journey Options — Masar</title>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/pages.css?v=metro-dark-lrt-1" />
+  <link rel="stylesheet" href="css/pages.css?v=nearby-poi-and-route-results-1" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 </head>
 <body data-page="journey">
   <div id="navbar"></div>
@@ -19,14 +21,21 @@
       <a href="routes.html" class="btn btn-secondary">New Search</a>
     </div>
 
-    <div id="routes-list" class="stack"></div>
+    <section class="journey-layout">
+      <div id="routes-list" class="stack"></div>
+      <aside class="journey-map-panel">
+        <div id="journey-map" class="place-map" role="application" aria-label="Map showing transit route"></div>
+      </aside>
+    </section>
   </main>
 
   <script src="js/cairo-metro-data.js?v=cairo-transit-lrt-1"></script>
   <script src="js/cairo-bus-data.js?v=cairo-transit-tfc-2025"></script>
-  <script src="js/cairo-map.js?v=metro-dark-lrt-1"></script>
-  <script src="js/storage.js?v=saved-route-data"></script>
+  <script src="js/cairo-map.js?v=journey-road-routing-1"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/storage.js?v=nearby-place-search-1"></script>
   <script src="js/ui.js?v=metro-map-nav"></script>
-  <script src="js/app.js?v=journey-access-egress-walking"></script>
+  <script src="js/app.js?v=nearby-poi-and-route-results-1"></script>
 </body>
 </html>

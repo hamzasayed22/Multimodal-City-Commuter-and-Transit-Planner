@@ -35,6 +35,17 @@ const MASAR_STORAGE = {
     return data.trips || [];
   },
 
+  async updateSavedTrip(id, label) {
+    const res = await fetch(`${this.API_BASE}trips.php`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, label })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Saved trips API returned ${res.status}.`);
+    return data;
+  },
+
   async toggleSavedTrip(trip) {
     if (!this.currentUser) {
       window.location.href = "login.html";
