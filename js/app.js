@@ -80,13 +80,7 @@
     const placeStatus = document.getElementById("place-status");
     const originInput = document.getElementById("origin-input");
     const map = MASAR_CAIRO_MAP;
-    const placePicker = MASAR_PLACE_MAP.mount({
-      onOriginSelected(origin) {
-        document.getElementById("origin-status").textContent = origin.source === "gps"
-          ? `Current location pinned (GPS accuracy ±${Math.round(origin.accuracy)} m).`
-          : `Starting point selected: ${origin.name}.`;
-      }
-    });
+    const placePicker = MASAR_PLACE_MAP.mount();
     const nearbyCategoryContainer = document.getElementById("nearby-place-categories");
     const nearbyPlaceStatus = document.getElementById("nearby-place-status");
     const nearbyPlaceResults = document.getElementById("nearby-place-results");
@@ -115,7 +109,7 @@
 
     function renderNearbyPlaces(places, category) {
       if (!places.length) {
-        nearbyPlaceStatus.textContent = `No ${category.label.toLowerCase()} found within 5 km.`;
+        nearbyPlaceStatus.textContent = `No ${category.label.toLowerCase()} found within 50 km.`;
         nearbyPlaceResults.replaceChildren();
         return;
       }

@@ -50,7 +50,6 @@
           <section class="nearby-place-section" aria-labelledby="nearby-places-heading">
             <div class="nearby-place-heading">
               <h2 id="nearby-places-heading">Nearby places</h2>
-              <p class="muted">Find places within 5 km. Your rounded location is sent to OpenStreetMap.</p>
             </div>
             <div id="nearby-place-categories" class="nearby-place-categories" aria-label="Nearby place categories">
               <button type="button" class="nearby-place-category" data-nearby-category="restaurant" aria-pressed="false">
@@ -72,10 +71,6 @@
             <p id="nearby-place-status" class="muted status-message" aria-live="polite"></p>
             <div id="nearby-place-results" class="nearby-place-results" aria-live="polite"></div>
           </section>
-          <div class="map-pin-legend" aria-label="Map pin legend">
-            <span><i class="destination-pin-key"></i> Destination</span>
-            <span><i class="current-location-key"></i> Starting point</span>
-          </div>
           <p id="place-status" class="muted status-message" aria-live="polite"></p>
           <p id="origin-status" class="muted status-message" aria-live="polite"></p>
           <button type="submit" class="btn btn-primary">Find routes</button>
@@ -91,11 +86,11 @@
   <script src="js/cairo-bus-data.js?v=cairo-transit-tfc-2025"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="js/place-map.js?v=nearby-poi-map-1"></script>
-  <script src="js/nearby-places.js?v=osm-nearby-place-search-1"></script>
+  <script src="js/place-map.js?v=nearby-poi-map-50km"></script>
+  <script src="js/nearby-places.js?v=osm-nearby-place-search-50km"></script>
   <script src="js/cairo-map.js?v=metro-dark-lrt-1"></script>
   <script src="js/storage.js?v=nearby-place-search-1"></script>
   <script src="js/ui.js?v=metro-map-nav"></script>
-  <script src="js/app.js?v=nearby-poi-and-route-results-1"></script>
+  <script src="js/app.js?v=nearby-poi-and-route-results-50km"></script>
 </body>
 </html>

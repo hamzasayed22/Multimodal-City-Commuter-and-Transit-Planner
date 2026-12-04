@@ -5,7 +5,8 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const context = vm.createContext({ console });
-for (const file of ["js/cairo-metro-data.js", "js/cairo-bus-data.js", "js/cairo-map.js"]) {
+context.URLSearchParams = URLSearchParams;
+for (const file of ["js/cairo-metro-data.js", "js/cairo-bus-data.js", "js/cairo-map.js", "js/nearby-places.js"]) {
   const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   vm.runInContext(source, context, { filename: file });
 }
@@ -13,6 +14,29 @@ for (const file of ["js/cairo-metro-data.js", "js/cairo-bus-data.js", "js/cairo-
 const map = vm.runInContext("MASAR_CAIRO_MAP", context);
 const metroData = vm.runInContext("CAIRO_METRO_DATA", context);
 const busData = vm.runInContext("CAIRO_BUS_DATA", context);
+const nearbyPlaces = vm.runInContext("MASAR_NEARBY_PLACES", context);
+
+test("nearby-place search requests and enforces a 50 km radius", async () => {
+  let requestBody = "";
+  context.fetch = async (_url, options) => {
+    requestBody = options.body.get("data");
+    return {
+      ok: true,
+      json: async () => ({
+        elements: [
+          { type: "node", id: 1, lat: 0.44, lon: 0, tags: { name: "Within range" } },
+          { type: "node", id: 2, lat: 0.46, lon: 0, tags: { name: "Outside range" } }
+        ]
+      })
+    };
+  };
+
+  const places = await nearbyPlaces.search("restaurant", { lat: 0, lon: 0 });
+
+  assert.equal(nearbyPlaces.searchRadiusMeters, 50000);
+  assert.match(requestBody, /around:50000,/);
+  assert.deepEqual(places.map((place) => place.name), ["Within range"]);
+});
 
 test("nearby access stops stay within the walking limit and candidate cap", () => {
   const options = map.nearestTransitStops(30.0444, 31.2357, "metro");
@@ -476,7 +500,7 @@ test("nearby place categories query OSM and return the closest valid places", as
         async json() {
           return {
             elements: [
-              { type: "node", id: 3, lat: 30.08, lon: 31.2, tags: { name: "Outside radius" } },
+              { type: "node", id: 3, lat: 30.8, lon: 31.2, tags: { name: "Outside radius" } },
               { type: "node", id: 2, lat: 30.002, lon: 31.2, tags: { name: "Second" } },
               { type: "way", id: 4, center: { lat: 30.001, lon: 31.2 }, tags: { name: "Nearest" } },
               { type: "node", id: 5, lat: 30.003, lon: 31.2, tags: {} },
@@ -498,7 +522,7 @@ test("nearby place categories query OSM and return the closest valid places", as
   const results = await nearbyPlaces.search("restaurant", { lat: 30.0004, lon: 31.2 });
 
   assert.equal(requestUrl, "https://overpass-api.de/api/interpreter");
-  assert.match(requestBody, /around:5000,30\.000,31\.200/);
+  assert.match(requestBody, /around:50000,30\.000,31\.200/);
   assert.match(requestBody, /restaurant\|fast_food\|food_court/);
   assert.deepEqual(Array.from(results, (place) => place.name), ["Nearest", "Second", "Restaurant"]);
   assert.ok(results[0].distanceKm < results[1].distanceKm);

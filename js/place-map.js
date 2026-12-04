@@ -147,7 +147,7 @@ const MASAR_PLACE_MAP = (() => {
           .bindPopup(origin.name);
         fitPins();
       }
-      originStatus.textContent = `Starting point selected: ${origin.name}.`;
+      originStatus.textContent = "";
       if (onOriginSelected) onOriginSelected(origin);
     }
 
@@ -450,7 +450,7 @@ const MASAR_PLACE_MAP = (() => {
 
         if (accuracy <= PRECISE_ACCURACY_METERS) {
           stopWatching();
-          originStatus.textContent = `Your current location is pinned (GPS accuracy ±${Math.round(accuracy)} m).`;
+          originStatus.textContent = "";
         } else {
           originStatus.textContent =
             `Location estimate is too approximate (±${Math.round(accuracy)} m). Waiting for a more precise fix…`;

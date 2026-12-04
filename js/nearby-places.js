@@ -1,6 +1,6 @@
 const MASAR_NEARBY_PLACES = (() => {
   const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
-  const SEARCH_RADIUS_METERS = 5000;
+  const SEARCH_RADIUS_METERS = 50000;
   const RESULT_LIMIT = 12;
   const categories = [
     {
