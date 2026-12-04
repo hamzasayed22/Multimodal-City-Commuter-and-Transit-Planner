@@ -5,40 +5,57 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Create Account — Masar</title>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/pages.css" />
+  <link rel="stylesheet" href="css/pages.css?v=account-equal-panels-1" />
 </head>
 <body data-page="register">
   <div id="navbar"></div>
 
-  <main class="container" style="max-width: 460px;">
-    <section class="hero">
-      <h1>Create your account</h1>
-      <p>Save your daily routes for quick access.</p>
-    </section>
+  <main class="container auth-container">
+    <div class="auth-layout">
+      <form id="register-form" class="card planner-form auth-form-column">
+        <section class="hero">
+          <h1>Create your account</h1>
+          <p>Save your daily routes for quick access.</p>
+        </section>
 
-    <form id="register-form" class="card planner-form">
-      <div id="auth-error" class="pill pill-warn" style="display:none;"></div>
+        <div id="auth-error" class="pill pill-warn" style="display:none;"></div>
 
-      <div class="field-group">
-        <label for="reg-name">Full Name</label>
-        <input type="text" id="reg-name" required placeholder="Hamza Sayed" />
-      </div>
+        <div class="field-group">
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" required placeholder="Hamza Sayed" />
+        </div>
 
-      <div class="field-group">
-        <label for="reg-email">Email</label>
-        <input type="email" id="reg-email" required placeholder="you@example.com" />
-      </div>
+        <div class="field-group">
+          <label for="reg-email">Email</label>
+          <input type="email" id="reg-email" required placeholder="you@example.com" />
+        </div>
 
-      <div class="field-group">
-        <label for="reg-password">Password (min 6 characters)</label>
-        <input type="password" id="reg-password" minlength="6" required placeholder="••••••••" />
-      </div>
+        <div class="field-group">
+          <label for="reg-password">Password (min 6 characters)</label>
+          <input type="password" id="reg-password" minlength="6" required placeholder="••••••••" />
+        </div>
 
-      <button type="submit" class="btn btn-primary">Create Account</button>
-      <p class="muted" style="margin:0;text-align:center;font-size:0.9rem;">
-        Already have an account? <a href="login.html">Log in</a>
-      </p>
-    </form>
+        <button type="submit" class="btn btn-primary">Create Account</button>
+        <p class="auth-switch muted">
+          Already have an account? <a href="login.html">Log in</a>
+        </p>
+      </form>
+
+      <aside class="auth-visual">
+        <img src="assets/transit-planner-illustration.svg"
+             alt="City map illustration with a highlighted route, transit stops, and a location pin" />
+        <div class="auth-visual-copy">
+          <span class="auth-eyebrow">MASAR · CAIRO TRANSIT</span>
+          <h2>Find your way around Cairo.</h2>
+          <p>Plan a trip from your starting point, compare public transit options, and save the routes you use most.</p>
+          <ul>
+            <li>Metro, bus, and connected trips</li>
+            <li>Quick chips from your recent searches</li>
+            <li>Your saved trips tied to your account</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
   </main>
 
   <script src="js/storage.js?v=auth-required"></script>

@@ -12,6 +12,7 @@ for (const file of ["js/cairo-metro-data.js", "js/cairo-bus-data.js", "js/cairo-
 
 const map = vm.runInContext("MASAR_CAIRO_MAP", context);
 const metroData = vm.runInContext("CAIRO_METRO_DATA", context);
+const busData = vm.runInContext("CAIRO_BUS_DATA", context);
 
 test("nearby access stops stay within the walking limit and candidate cap", () => {
   const options = map.nearestTransitStops(30.0444, 31.2357, "metro");
@@ -63,6 +64,29 @@ test("single-stop route calls remain supported", () => {
   assert.ok(route);
   assert.equal(route.originWalkingKm, 0);
   assert.equal(route.destinationWalkingKm, 0);
+});
+
+test("bus journey legs retain ordered stop IDs for road-path rendering", () => {
+  const knownStops = new Set(busData.stops.map((stop) => stop.id));
+  const pattern = busData.patterns.find((item) =>
+    !item.approximate &&
+    item.stopIds.length >= 3 &&
+    item.stopIds.every((stopId) => knownStops.has(`BUS_${stopId}`))
+  );
+  assert.ok(pattern);
+
+  const fromId = `BUS_${pattern.stopIds[0]}`;
+  const toId = `BUS_${pattern.stopIds[pattern.stopIds.length - 1]}`;
+  const journey = map.planTransitJourney(fromId, toId, "bus", "fastest");
+  assert.ok(journey);
+
+  const busLegs = journey.legs.filter((leg) => leg.kind === "ride" && leg.mode === "bus");
+  assert.ok(busLegs.length > 0);
+  for (const leg of busLegs) {
+    assert.equal(leg.stopIds[0], leg.fromId);
+    assert.equal(leg.stopIds[leg.stopIds.length - 1], leg.toId);
+    assert.equal(leg.stopIds.length, leg.stops + 1);
+  }
 });
 
 test("Metro line labels use the ordered terminal station names", () => {
@@ -212,13 +236,14 @@ test("GPS selection fills the starting-point field with Current location", () =>
   assert.equal(elements.get("origin-input").value, "Current location");
 });
 
-test("transit route results include timed walks to and from transit stops", async () => {
+test("transit route cards render dynamic summary fields, addresses, and timeline steps", async () => {
   const firstStation = metroData.lines.find((line) => line.id === "M1").stationIds[0];
   const lastStation = metroData.lines.find((line) => line.id === "M1").stationIds.slice(-1)[0];
   const params = new URLSearchParams({
     network: "cairo-transit",
     originName: "Cairo Tower",
     destinationName: "Egyptian Museum",
+    displayContext: "test-context",
     frommetroOptions: JSON.stringify([{ id: firstStation, walkingKm: 0.6 }]),
     tometroOptions: JSON.stringify([{ id: lastStation, walkingKm: 0.3 }])
   });
@@ -236,6 +261,22 @@ test("transit route results include timed walks to and from transit stops", asyn
       getElementById: (id) => elements.get(id)
     },
     window: { location: { search: `?${params}` } },
+    sessionStorage: {
+      getItem: (key) => key === "masar-journey-display-test-context"
+        ? JSON.stringify({
+            origin: {
+              name: "Cairo Tower",
+              subtitle: "Nile Corniche · Garden City",
+              fullAddress: "Cairo Tower, Nile Corniche, Garden City, Cairo"
+            },
+            destination: {
+              name: "Egyptian Museum",
+              subtitle: "Tahrir Square · Downtown Cairo",
+              fullAddress: "Egyptian Museum, Tahrir Square, Downtown Cairo"
+            }
+          })
+        : null
+    },
     MASAR_STORAGE: {
       fetchCurrentUser: async () => ({ id: 1 }),
       getSavedTrips: async () => []
@@ -247,7 +288,19 @@ test("transit route results include timed walks to and from transit stops", asyn
   const appSource = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
   await vm.runInContext(appSource, appContext, { filename: "js/app.js" });
 
-  assert.match(list.innerHTML, /Walk about 8 minutes from <strong>Cairo Tower<\/strong> to <strong>Helwan<\/strong>/);
-  assert.match(list.innerHTML, /Take the Metro <strong>M1 — Metro Line 1<\/strong>/);
-  assert.match(list.innerHTML, /From <strong>New El-Marg<\/strong>, walk about 4 minutes to <strong>Egyptian Museum<\/strong>/);
+  assert.match(list.innerHTML, /FASTEST ESTIMATED ROUTE/);
+  assert.match(list.innerHTML, /route-mode-pill">Metro only/);
+  assert.match(list.innerHTML, /Total estimated time/);
+  assert.match(list.innerHTML, /route-stat-pill">0 transfers/);
+  assert.match(list.innerHTML, /route-stat-pill">12 min walk/);
+  assert.match(list.innerHTML, /Nile Corniche · Garden City/);
+  assert.match(list.innerHTML, /Full addresses/);
+  assert.match(list.innerHTML, /Cairo Tower, Nile Corniche, Garden City, Cairo/);
+  assert.match(list.innerHTML, /Walk ~8 min/);
+  assert.match(list.innerHTML, /From <strong>Cairo Tower<\/strong> to <strong>Helwan<\/strong>/);
+  assert.match(list.innerHTML, /route-transit-badge">Metro/);
+  assert.match(list.innerHTML, /route-line-code">M1/);
+  assert.match(list.innerHTML, /route-intermediate-stops/);
+  assert.match(list.innerHTML, /From <strong>New El-Marg<\/strong> to <strong>Egyptian Museum<\/strong>/);
+  assert.match(list.innerHTML, /route-timeline-arrival/);
 });

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 560" fill="none">
+  <defs>
+    <linearGradient id="ground" x1="60" y1="40" x2="650" y2="520" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FCFF"/>
+      <stop offset="1" stop-color="#E6F0F7"/>
+    </linearGradient>
+    <linearGradient id="route" x1="157" y1="394" x2="537" y2="132" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2673B2"/>
+      <stop offset="1" stop-color="#31A6A1"/>
+    </linearGradient>
+    <filter id="shadow" x="0" y="0" width="720" height="560" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <ellipse cx="359" cy="500" fill="#355B78" fill-opacity=".12" filter="url(#shadow)" rx="225" ry="18"/>
+  <rect x="36" y="32" width="648" height="472" rx="34" fill="url(#ground)" stroke="#D3E1EC" stroke-width="2"/>
+
+  <path d="M66 142 184 82l112 24 96-45 140 44 112-27M56 228l128-59 110 26 98-44 133 39 115-35M55 324l132-62 116 25 89-50 144 32 111-26M82 431l105-57 122 24 106-45 133 30 88-28" stroke="#D8E3EB" stroke-width="12" stroke-linecap="round"/>
+  <path d="m93 91 45 102-23 96 40 127M220 60l-18 105 27 101-26 104 24 95M333 75l-17 82 25 98-21 94 39 107M455 61l-23 104 35 100-24 104 40 94M572 84l-26 88 34 100-19 95 25 73" stroke="#DFE8EE" stroke-width="9" stroke-linecap="round"/>
+  <path d="M64 182c77-21 105 36 160 19 54-17 68-76 136-62 47 10 69 57 128 41 45-12 73-43 165-24" stroke="#A9D7E5" stroke-width="20" stroke-linecap="round" opacity=".8"/>
+  <path d="M94 350c51-42 92-26 131-2 38 24 54 74 105 68 55-7 76-69 129-67 43 2 72 35 128 16 31-11 55-31 80-31" fill="#D9EFD9" stroke="#C1E2C7" stroke-width="2"/>
+
+  <path d="M89 275 167 237l64 25 83-42 65 21 81-54 76 16 68-39" stroke="#E7B887" stroke-width="5" stroke-linecap="round"/>
+  <path d="m97 394 75-38 70 17 74-44 73 19 77-49 71 14 75-39" stroke="#E7B887" stroke-width="5" stroke-linecap="round"/>
+  <path d="m271 87 30 63-14 73 47 77-25 66 40 80M526 111l-46 60 17 63-44 75 29 63-31 70" stroke="#EDC9A6" stroke-width="4" stroke-linecap="round"/>
+
+  <path d="M154 391c33-37 52-74 93-91 35-15 76 5 105-18 28-23 17-64 45-91 26-25 69-22 98-40 20-12 33-27 44-48" stroke="url(#route)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M154 391c33-37 52-74 93-91 35-15 76 5 105-18" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 13"/>
+
+  <circle cx="247" cy="300" r="13" fill="#fff" stroke="#287BB0" stroke-width="7"/>
+  <circle cx="352" cy="282" r="12" fill="#fff" stroke="#287BB0" stroke-width="7"/>
+  <circle cx="397" cy="191" r="12" fill="#fff" stroke="#287BB0" stroke-width="7"/>
+  <circle cx="495" cy="151" r="12" fill="#fff" stroke="#287BB0" stroke-width="7"/>
+  <circle cx="154" cy="391" r="17" fill="#fff" stroke="#2673B2" stroke-width="8"/>
+
+  <g transform="translate(513 74)">
+    <path d="M24 0C11 0 0 10 0 24c0 18 24 46 24 46s24-28 24-46C48 10 37 0 24 0Z" fill="#E95D4F"/>
+    <circle cx="24" cy="24" r="8" fill="#fff"/>
+  </g>
+  <g transform="translate(68 58)">
+    <rect width="92" height="42" rx="21" fill="#fff" stroke="#D5E2EC" stroke-width="2"/>
+    <path d="M24 12h19a5 5 0 0 1 5 5v10H19V17a5 5 0 0 1 5-5Z" fill="#3282B5"/>
+    <path d="M16 20h35l5 8H13l3-8Z" fill="#3282B5"/>
+    <circle cx="23" cy="30" r="4" fill="#344C62"/>
+    <circle cx="44" cy="30" r="4" fill="#344C62"/>
+    <path d="M24 16h7v7h-7zm9 0h8v7h-8z" fill="#E8F4FB"/>
+    <path d="M64 16h15M64 22h10M64 28h13" stroke="#8AA4B9" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(528 409)">
+    <rect width="105" height="48" rx="16" fill="#fff" stroke="#D5E2EC" stroke-width="2"/>
+    <circle cx="25" cy="24" r="13" fill="#E6F3FA"/>
+    <path d="M25 14v20m-10-10h20" stroke="#357FAD" stroke-width="3" stroke-linecap="round"/>
+    <path d="M50 18h37M50 25h27M50 32h33" stroke="#8AA4B9" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(276 421)">
+    <rect width="151" height="46" rx="17" fill="#fff" stroke="#D5E2EC" stroke-width="2"/>
+    <circle cx="24" cy="23" r="8" fill="#38A5A1"/>
+    <text x="43" y="28" fill="#466177" font-family="Arial, sans-serif" font-size="15" font-weight="700">Connected route</text>
+  </g>
+</svg>

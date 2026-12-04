@@ -2,6 +2,27 @@ const MASAR_PLACE_MAP = (() => {
   const CAIRO_CENTER = [30.0444, 31.2357];
   const PRECISE_ACCURACY_METERS = 1000;
 
+  function getPlaceSubtitle(address = {}, placeName = "", fullAddress = "") {
+    const street = address.road || address.pedestrian || address.residential || address.highway;
+    const district = address.neighbourhood || address.suburb || address.city_district || address.quarter;
+    const locality = address.city || address.town || address.village || address.municipality;
+    const parts = [street, district || locality]
+      .filter((part) => typeof part === "string" && part.trim())
+      .map((part) => part.trim())
+      .filter((part, index, list) =>
+        part.toLowerCase() !== placeName.trim().toLowerCase() &&
+        list.findIndex((other) => other.toLowerCase() === part.toLowerCase()) === index
+      );
+    if (parts.length) return parts.join(" · ");
+
+    return String(fullAddress)
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part && part.toLowerCase() !== placeName.trim().toLowerCase())
+      .slice(0, 2)
+      .join(" · ");
+  }
+
   function mount({ onOriginSelected } = {}) {
     const mapElement = document.getElementById("place-map");
     const originInput = document.getElementById("origin-input");
@@ -53,8 +74,12 @@ const MASAR_PLACE_MAP = (() => {
       }
       destination = {
         name: place.name,
+        placeName: place.placeName || String(place.name).split(/\s+[—–]\s+/)[0].trim(),
+        fullAddress: place.fullAddress || "",
+        subtitle: place.subtitle || "",
         lat,
-        lon
+        lon,
+        source: place.source || "manual"
       };
       input.value = place.name;
       results.replaceChildren();
@@ -68,6 +93,15 @@ const MASAR_PLACE_MAP = (() => {
         marker.bindPopup(popup);
         map.setView([destination.lat, destination.lon], 17, { animate: true });
       }
+    }
+
+    function clearDestination({ clearInput = false } = {}) {
+      if (destinationSearch) destinationSearch.invalidate();
+      destination = null;
+      if (map && marker) map.removeLayer(marker);
+      marker = null;
+      results.replaceChildren();
+      if (clearInput) input.value = "";
     }
 
     function removeOriginMarkers() {
@@ -99,6 +133,9 @@ const MASAR_PLACE_MAP = (() => {
       clearOrigin();
       origin = {
         name: place.name,
+        placeName: place.placeName || String(place.name).split(/\s+[—–]\s+/)[0].trim(),
+        fullAddress: place.fullAddress || "",
+        subtitle: place.subtitle || "",
         lat,
         lon,
         accuracy: 0,
@@ -172,6 +209,7 @@ const MASAR_PLACE_MAP = (() => {
             const label = place.name
               ? `${place.name} — ${place.display_name}`
               : place.display_name;
+            const placeName = place.name || place.display_name.split(",")[0].trim();
             result.textContent = label;
             result.addEventListener("click", (event) => {
               if (window.L) L.DomEvent.stopPropagation(event);
@@ -183,6 +221,9 @@ const MASAR_PLACE_MAP = (() => {
               }
               onSelect({
                 name: label,
+                placeName,
+                fullAddress: place.display_name,
+                subtitle: getPlaceSubtitle(place.address || {}, placeName, place.display_name),
                 lat: Number(place.lat),
                 lon: Number(place.lon)
               });
@@ -364,9 +405,12 @@ const MASAR_PLACE_MAP = (() => {
       return {
         getDestination: () => destination,
         getOrigin: () => origin,
+        clearDestination,
+        clearOrigin,
         setDestination,
         setOrigin,
-        searchPlace: destinationSearch.searchPlace
+        searchPlace: destinationSearch.searchPlace,
+        searchOrigin: originSearch.searchPlace
       };
     }
 
@@ -388,9 +432,12 @@ const MASAR_PLACE_MAP = (() => {
     return {
       getDestination: () => destination && input.value === destination.name ? destination : null,
       getOrigin: () => origin,
+      clearDestination,
+      clearOrigin,
       setDestination,
       setOrigin,
-      searchPlace: destinationSearch.searchPlace
+      searchPlace: destinationSearch.searchPlace,
+      searchOrigin: originSearch.searchPlace
     };
   }
 

@@ -1,5 +1,5 @@
 const MASAR_CAIRO_MAP = (() => {
-  const WIDTH = 1280;
+  const WIDTH = 1720;
   const HEIGHT = 1100;
   const stations = CAIRO_METRO_DATA.stations;
   const stationById = new Map(stations.map((station) => [station.id, station]));
@@ -502,8 +502,9 @@ const MASAR_CAIRO_MAP = (() => {
           previous.routeId === edge.routeId && previous.toId === edge.fromId) {
         previous.toId = edge.toId;
         previous.stops += 1;
+        previous.stopIds.push(edge.toId);
       } else {
-        legs.push({ ...edge, stops: 1 });
+        legs.push({ ...edge, stops: 1, stopIds: [edge.fromId, edge.toId] });
       }
       transitDistanceKm += distanceKm(stopById.get(edge.fromId), stopById.get(edge.toId));
     });

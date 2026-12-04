@@ -35,6 +35,89 @@ const MASAR_STORAGE = {
     return data.trips || [];
   },
 
+  async updateSavedTrip(id, label) {
+    const res = await fetch(`${this.API_BASE}trips.php`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, label })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Saved trips API returned ${res.status}.`);
+    return data;
+  },
+
+  async getRecentSearches() {
+    const res = await fetch(`${this.API_BASE}recent-searches.php`);
+    if (!res.ok) throw new Error(`Recent searches API returned ${res.status}.`);
+    const data = await res.json();
+    return data.searches || [];
+  },
+
+  async getQuickPlaces() {
+    const res = await fetch(`${this.API_BASE}quick-places.php`);
+    if (!res.ok) throw new Error(`Quick places API returned ${res.status}.`);
+    const data = await res.json();
+    return {
+      places: data.places || [],
+      customPlaces: data.customPlaces || []
+    };
+  },
+
+  async saveQuickPlace(place) {
+    const res = await fetch(`${this.API_BASE}quick-places.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(place)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Quick places API returned ${res.status}.`);
+    return data.place;
+  },
+
+  async saveCustomQuickPlace(place) {
+    const res = await fetch(`${this.API_BASE}quick-places.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...place, kind: "custom" })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Quick places API returned ${res.status}.`);
+    return data.place;
+  },
+
+  async deleteQuickPlace(slot) {
+    const res = await fetch(`${this.API_BASE}quick-places.php`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Quick places API returned ${res.status}.`);
+    return data;
+  },
+
+  async deleteCustomQuickPlace(id) {
+    const res = await fetch(`${this.API_BASE}quick-places.php`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "custom", id })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Quick places API returned ${res.status}.`);
+    return data;
+  },
+
+  async recordRecentSearch(search) {
+    const res = await fetch(`${this.API_BASE}recent-searches.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(search)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Recent searches API returned ${res.status}.`);
+    return data;
+  },
+
   async toggleSavedTrip(trip) {
     if (!this.currentUser) {
       window.location.href = "login.html";

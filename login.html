@@ -5,35 +5,52 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Log In — Masar</title>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/pages.css" />
+  <link rel="stylesheet" href="css/pages.css?v=account-equal-panels-1" />
 </head>
 <body data-page="login">
   <div id="navbar"></div>
 
-  <main class="container" style="max-width: 460px;">
-    <section class="hero">
-      <h1>Welcome back</h1>
-      <p>Log in to access your saved commutes across devices.</p>
-    </section>
+  <main class="container auth-container">
+    <div class="auth-layout">
+      <form id="login-form" class="card planner-form auth-form-column">
+        <section class="hero">
+          <h1>Welcome back</h1>
+          <p>Log in to access your saved commutes across devices.</p>
+        </section>
 
-    <form id="login-form" class="card planner-form">
-      <div id="auth-error" class="pill pill-warn" style="display:none;"></div>
+        <div id="auth-error" class="pill pill-warn" style="display:none;"></div>
 
-      <div class="field-group">
-        <label for="login-email">Email</label>
-        <input type="email" id="login-email" required placeholder="you@example.com" />
-      </div>
+        <div class="field-group">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" required placeholder="you@example.com" />
+        </div>
 
-      <div class="field-group">
-        <label for="login-password">Password</label>
-        <input type="password" id="login-password" required placeholder="••••••••" />
-      </div>
+        <div class="field-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" required placeholder="••••••••" />
+        </div>
 
-      <button type="submit" class="btn btn-primary">Log In</button>
-      <p class="muted" style="margin:0;text-align:center;font-size:0.9rem;">
-        Don't have an account? <a href="register.html">Create one</a>
-      </p>
-    </form>
+        <button type="submit" class="btn btn-primary">Log In</button>
+        <p class="auth-switch muted">
+          Don't have an account? <a href="register.html">Create one</a>
+        </p>
+      </form>
+
+      <aside class="auth-visual">
+        <img src="assets/transit-planner-illustration.svg"
+             alt="City map illustration with a highlighted route, transit stops, and a location pin" />
+        <div class="auth-visual-copy">
+          <span class="auth-eyebrow">MASAR · CAIRO TRANSIT</span>
+          <h2>Your city, your route.</h2>
+          <p>Compare Metro and bus journeys, see how each leg connects, and keep your everyday commutes close.</p>
+          <ul>
+            <li>One search across Cairo transit</li>
+            <li>Personal recent destinations</li>
+            <li>Saved trips, ready when you are</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
   </main>
 
   <script src="js/storage.js?v=auth-required"></script>

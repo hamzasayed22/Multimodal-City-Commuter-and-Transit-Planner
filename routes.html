@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Masar — Cairo Transit Routes</title>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/pages.css?v=metro-dark-lrt-1" />
+  <link rel="stylesheet" href="css/pages.css?v=planner-custom-chips-1" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 </head>
@@ -13,59 +13,90 @@
   <div id="navbar"></div>
 
   <main class="container">
-    <section class="hero">
-      <h1>Where are you going?</h1>
-      <p>Search for a starting point or use your current location, then choose your destination.</p>
+    <section class="planner-layout">
+      <div class="planner-panel">
+        <h1>Plan your journey</h1>
+        <p class="muted">Choose where you’re starting and where you’re going.</p>
+
+        <form id="trip-form" class="planner-form">
+          <div class="journey-fields">
+            <div id="origin-search-control" class="destination-map-search">
+              <label for="origin-input">From</label>
+              <div class="location-input">
+                <input id="origin-input" name="origin" autocomplete="new-password" autocapitalize="off" spellcheck="false"
+                       placeholder="Search a starting place" />
+                <button type="button" id="use-current-location-btn" class="btn btn-secondary location-pin-button"
+                        title="Use my current location" aria-label="Use my current location">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+                    <circle cx="12" cy="10" r="2.5" />
+                  </svg>
+                </button>
+                <button type="button" id="search-origin-btn" class="btn btn-secondary">Search</button>
+              </div>
+              <div id="origin-results" class="place-results" aria-live="polite"></div>
+            </div>
+            <button type="button" id="swap-locations-btn" class="swap-locations-btn" aria-label="Swap starting point and destination" title="Swap locations">↕ Swap</button>
+            <div id="destination-search-control" class="destination-map-search">
+              <label for="destination-input">To</label>
+              <div class="location-input">
+                <input id="destination-input" name="destination" autocomplete="new-password" autocapitalize="off" spellcheck="false"
+                       placeholder="Search a place or transit stop" required />
+                <button type="button" id="search-place-btn" class="btn btn-secondary">Search</button>
+              </div>
+              <div id="place-results" class="place-results" aria-live="polite"></div>
+            </div>
+          </div>
+          <div class="quick-chip-section">
+            <div class="quick-chip-heading">
+              <h2>Quick chips</h2>
+              <span class="muted">Home, Campus & recent trips</span>
+            </div>
+            <div id="quick-chips" class="quick-chips" aria-live="polite">
+              <span class="muted">Loading your recent searches…</span>
+            </div>
+            <details class="quick-place-manager">
+              <summary>Manage Home, Campus, and custom chips</summary>
+              <p class="muted">Select a destination above, then save it as one of your personal shortcuts.</p>
+              <div class="quick-place-actions">
+                <button type="button" id="save-home-place" class="btn btn-secondary btn-small">Save as Home</button>
+                <button type="button" id="save-campus-place" class="btn btn-secondary btn-small">Save as Campus</button>
+                <button type="button" id="clear-home-place" class="btn btn-secondary btn-small" disabled>Clear Home</button>
+                <button type="button" id="clear-campus-place" class="btn btn-secondary btn-small" disabled>Clear Campus</button>
+              </div>
+              <div class="custom-chip-editor">
+                <label for="custom-place-label">Custom chip name</label>
+                <input type="text" id="custom-place-label" maxlength="100" placeholder="e.g. Work or Gym" />
+                <button type="button" id="save-custom-place" class="btn btn-secondary btn-small">Add custom chip</button>
+              </div>
+              <div id="custom-place-list" class="custom-place-list" aria-label="Your custom chips"></div>
+              <p id="quick-place-status" class="muted status-message" aria-live="polite"></p>
+            </details>
+          </div>
+          <div class="map-pin-legend" aria-label="Map pin legend">
+            <span><i class="destination-pin-key"></i> Destination</span>
+            <span><i class="current-location-key"></i> Starting point</span>
+          </div>
+          <p id="place-status" class="muted status-message" aria-live="polite"></p>
+          <p id="origin-status" class="muted status-message" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Find routes</button>
+        </form>
+      </div>
+      <div class="planner-map-panel">
+        <div id="place-map" class="place-map" role="application" aria-label="Interactive destination and current location map"></div>
+        <p class="map-caption muted">Select a place on the map or search by name.</p>
+      </div>
     </section>
-
-    <form id="trip-form" class="card planner-form">
-      <div class="route-place-fields">
-        <div id="origin-search-control" class="destination-map-search">
-          <label for="origin-input">Starting point</label>
-          <div class="location-input">
-            <input id="origin-input" name="origin" autocomplete="new-password" autocapitalize="off" spellcheck="false"
-                   placeholder="Search a starting place" />
-            <button type="button" id="search-origin-btn" class="btn btn-secondary">Search</button>
-            <button type="button" id="use-current-location-btn" class="btn btn-secondary location-pin-button"
-                    title="Use my current location" aria-label="Use my current location">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-                <circle cx="12" cy="10" r="2.5" />
-              </svg>
-            </button>
-          </div>
-          <div id="origin-results" class="place-results" aria-live="polite"></div>
-        </div>
-        <div id="destination-search-control" class="destination-map-search">
-          <label for="destination-input">Where do you want to go?</label>
-          <div class="location-input">
-            <input id="destination-input" name="destination" autocomplete="new-password" autocapitalize="off" spellcheck="false"
-                   placeholder="Search a place or transit stop" required />
-            <button type="button" id="search-place-btn" class="btn btn-secondary">Search</button>
-          </div>
-          <div id="place-results" class="place-results" aria-live="polite"></div>
-        </div>
-      </div>
-      <div class="map-pin-legend" aria-label="Map pin legend">
-        <span><i class="destination-pin-key"></i> Destination</span>
-        <span><i class="current-location-key"></i> Starting point</span>
-      </div>
-      <div id="place-map" class="place-map" role="application" aria-label="Interactive destination and current location map"></div>
-      <p id="place-status" class="muted status-message" aria-live="polite"></p>
-      <p id="origin-status" class="muted status-message" aria-live="polite"></p>
-      <button type="submit" class="btn btn-primary">Find transit routes</button>
-    </form>
-
   </main>
 
   <script src="js/cairo-metro-data.js?v=cairo-transit-lrt-1"></script>
   <script src="js/cairo-bus-data.js?v=cairo-transit-tfc-2025"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="js/place-map.js?v=manual-origin-metro-controls-2"></script>
+  <script src="js/place-map.js?v=journey-card-ui-1"></script>
   <script src="js/cairo-map.js?v=metro-dark-lrt-1"></script>
-  <script src="js/storage.js?v=saved-route-data"></script>
+  <script src="js/storage.js?v=custom-quick-places-1"></script>
   <script src="js/ui.js?v=metro-map-nav"></script>
-  <script src="js/app.js?v=manual-origin-metro-controls-2"></script>
+  <script src="js/app.js?v=journey-card-ui-2"></script>
 </body>
 </html>
