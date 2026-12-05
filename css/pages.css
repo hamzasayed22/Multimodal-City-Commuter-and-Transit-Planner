@@ -971,6 +971,39 @@ body[data-page="saved"] .container {
   background: #edf2f7;
 }
 .place-map .leaflet-tile { filter: none; }
+.map-recenter-button {
+  position: absolute;
+  z-index: 1000;
+  right: 14px;
+  top: 14px;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #4b5563;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(27, 44, 63, .28);
+  cursor: pointer;
+  transition: color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.map-recenter-button:hover {
+  color: #2867a7;
+  box-shadow: 0 4px 14px rgba(27, 44, 63, .34);
+  transform: translateY(-1px);
+}
+.map-recenter-button:disabled { cursor: wait; opacity: .7; }
+.map-recenter-button svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .map-caption { margin: 8px 4px 2px; font-size: .76rem; }
 .place-results { position: relative; z-index: 4; }
 .place-result {

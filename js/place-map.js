@@ -25,6 +25,7 @@ const MASAR_PLACE_MAP = (() => {
 
   function mount({ onOriginSelected } = {}) {
     const mapElement = document.getElementById("place-map");
+    const recenterButton = document.getElementById("recenter-map-btn");
     const originInput = document.getElementById("origin-input");
     const locationButton = document.getElementById("use-current-location-btn");
     const originResults = document.getElementById("origin-results");
@@ -47,6 +48,8 @@ const MASAR_PLACE_MAP = (() => {
     let originSearch = null;
     let map = null;
     let nearbyLayer = null;
+    let recenterMarker = null;
+    let recenterAccuracyCircle = null;
 
     function fitPins() {
       if (!map) return;
@@ -505,6 +508,36 @@ const MASAR_PLACE_MAP = (() => {
       className: "gps-dark-tiles",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
+    if (recenterButton) {
+      recenterButton.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        recenterButton.disabled = true;
+        recenterButton.setAttribute("aria-busy", "true");
+        originStatus.textContent = "Finding your location…";
+        try {
+          const location = await getDeviceLocation();
+          const point = [location.lat, location.lon];
+          if (recenterMarker) map.removeLayer(recenterMarker);
+          if (recenterAccuracyCircle) map.removeLayer(recenterAccuracyCircle);
+          recenterMarker = L.marker(point, { icon: originIcon, zIndexOffset: 1000 })
+            .addTo(map)
+            .bindPopup("Your current location");
+          recenterAccuracyCircle = L.circle(point, {
+            radius: location.accuracy,
+            className: "location-accuracy-circle",
+            weight: 1
+          }).addTo(map);
+          map.invalidateSize();
+          map.flyTo(point, Math.max(map.getZoom(), 15), { animate: true });
+          originStatus.textContent = "";
+        } catch (error) {
+          originStatus.textContent = error.message;
+        } finally {
+          recenterButton.disabled = false;
+          recenterButton.removeAttribute("aria-busy");
+        }
+      });
+    }
     map.on("click", (event) => {
       const { lat, lng } = event.latlng;
       setDestination({
